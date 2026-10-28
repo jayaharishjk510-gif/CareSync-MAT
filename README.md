@@ -31,7 +31,7 @@ CareSync addresses one of the most critical challenges in family healthcare: **m
 
 | Layer | Technologies |
 | :--- | :--- |
-| **Frontend** | React 18, Vite 6, Tailwind CSS, Lucide React, Recharts, date-fns |
+| **Frontend** | React 18, Vite 6, Tailwind CSS, Lucide React, Recharts, date-fns, Progressive Web App (PWA) |
 | **Backend** | Node.js (v24), Express, Mongoose ODM, node-cron, Nodemailer, Twilio SDK |
 | **Authentication** | JWT (JSON Web Tokens), bcryptjs, Role-Based Access Control (RBAC) |
 | **Validation & Security** | Zod schemas, Helmet, CORS, Express Rate Limiting |
@@ -150,7 +150,21 @@ npm run seed
 
 ---
 
-## 7. Running the Application
+## 7. Progressive Web App (PWA) Features & Offline Mode
+
+CareSync is fully configured as an installable **Progressive Web App (PWA)**:
+
+- **Web App Manifest (`manifest.webmanifest`):** Declares application metadata, primary orientation (`portrait-primary`), healthcare teal theme (`#0d9488`), high-resolution PNG & SVG icons, maskable icons, and quick app shortcuts for **"Today's Doses"** and **"Medications"**.
+- **Service Worker (`sw.js`):**
+  - **App Shell Precaching:** Precaches core assets (HTML, CSS, JS, fonts, and icons) on install.
+  - **Intelligent API Caching:** Network-First with cache fallback strategy for `/api/` endpoints (e.g., today's doses, medication list, inventory). If your network drops or you're traveling without internet, the app serves the latest cached schedule rather than failing.
+  - **Offline Navigation Fallback:** Returns the cached single-page app shell when navigating offline.
+- **In-App Install Prompt:** Captures `beforeinstallprompt` to present a non-intrusive, native-looking install card allowing users to install CareSync to their Android / iOS home screen or Windows / macOS desktop with one click.
+- **Offline / Online Banner:** Real-time network detection warns the user when working offline and seamlessly notifies them when reconnected.
+
+---
+
+## 8. Running the Application
 
 ### Option A: Running Backend and Frontend Simultaneously
 Open two terminal windows:

@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { Layout } from './components/common/Layout';
+import { PwaInstallPrompt } from './components/common/PwaInstallPrompt';
 
 // Pages
 import { LandingPage } from './pages/LandingPage';
@@ -33,6 +34,7 @@ export const App = () => {
     <AuthProvider>
       <NotificationProvider>
         <BrowserRouter>
+          <PwaInstallPrompt />
           <Routes>
             {/* Public routes */}
             <Route path="/" element={<LandingPage />} />
