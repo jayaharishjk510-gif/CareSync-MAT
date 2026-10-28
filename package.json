@@ -1,0 +1,24 @@
+{
+  "name": "caresync-root",
+  "version": "1.0.0",
+  "description": "CareSync — Family Medication & Adherence Tracker",
+  "scripts": {
+    "install:all": "cd backend && npm install && cd ../frontend && npm install",
+    "seed": "cd backend && node scripts/seed.js",
+    "test": "cd backend && npm test",
+    "start:backend": "cd backend && npm start",
+    "dev:backend": "cd backend && npm run dev",
+    "dev:frontend": "cd frontend && npm run dev",
+    "build:frontend": "cd frontend && npm run build"
+  },
+  "keywords": [
+    "medication-tracker",
+    "healthcare",
+    "caregiver",
+    "react",
+    "express",
+    "mongodb"
+  ],
+  "author": "CareSync Development Team",
+  "license": "MIT"
+}
