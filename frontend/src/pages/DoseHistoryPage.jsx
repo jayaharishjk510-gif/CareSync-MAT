@@ -166,7 +166,7 @@ export const DoseHistoryPage = () => {
                 }}
               />
               <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
-              <Bar dataKey="taken" name="Taken" fill="#0d9488" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="taken" name="Taken" fill="#2563EB" radius={[4, 4, 0, 0]} />
               <Bar dataKey="missed" name="Missed" fill="#f43f5e" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>

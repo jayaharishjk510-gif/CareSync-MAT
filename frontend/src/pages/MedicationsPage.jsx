@@ -79,7 +79,7 @@ export const MedicationsPage = () => {
       {/* Header bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight">Medications</h1>
+          <h1 className="text-2xl font-black text-[#172554] tracking-tight">Medications</h1>
           <p className="text-sm text-slate-500">Manage prescriptions, forms, and stock quantities</p>
         </div>
         <Link
@@ -170,11 +170,11 @@ export const MedicationsPage = () => {
                 <div>
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
-                      <div className="w-11 h-11 rounded-2xl bg-teal-50 text-teal-700 font-bold flex items-center justify-center">
+                      <div className="w-11 h-11 rounded-2xl bg-blue-50 text-[#2563EB] font-bold flex items-center justify-center">
                         <Pill className="w-5 h-5" />
                       </div>
                       <div>
-                        <h3 className="font-extrabold text-slate-900 text-base leading-tight">
+                        <h3 className="font-extrabold text-[#172554] text-base leading-tight">
                           {med.name}
                         </h3>
                         <p className="text-xs text-slate-500 mt-0.5">

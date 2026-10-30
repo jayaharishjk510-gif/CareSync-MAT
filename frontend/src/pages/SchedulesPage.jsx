@@ -157,7 +157,7 @@ export const SchedulesPage = () => {
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight">Medication Schedules</h1>
+          <h1 className="text-2xl font-black text-[#172554] tracking-tight">Medication Schedules</h1>
           <p className="text-sm text-slate-500">
             Define daily times, active days of week, and overdue grace periods
           </p>
@@ -204,7 +204,7 @@ export const SchedulesPage = () => {
               >
                 <div>
                   <div className="flex items-center justify-between">
-                    <h3 className="font-extrabold text-base text-slate-900">
+                    <h3 className="font-extrabold text-base text-[#172554]">
                       {med?.name || 'Medication'}
                     </h3>
                     <Badge variant={schedule.isActive ? 'taken' : 'revoked'}>
@@ -225,7 +225,7 @@ export const SchedulesPage = () => {
                       {schedule.timesOfDay.map((time) => (
                         <span
                           key={time}
-                          className="px-2.5 py-1 rounded-lg bg-teal-50 text-teal-800 border border-teal-200 text-xs font-bold"
+                          className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#2563EB] border border-blue-200 text-xs font-bold"
                         >
                           {time}
                         </span>

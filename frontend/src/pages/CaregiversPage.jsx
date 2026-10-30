@@ -289,7 +289,7 @@ export const CaregiversPage = () => {
                         <span className="text-slate-500">Patient Consent:</span>
                         <span
                           className={`font-bold ${
-                            hasConsent ? 'text-teal-700' : 'text-rose-600'
+                            hasConsent ? 'text-[#2563EB]' : 'text-rose-600'
                           }`}
                         >
                           {hasConsent ? 'Granted' : 'Revoked'}
@@ -342,13 +342,13 @@ export const CaregiversPage = () => {
         >
           <form onSubmit={handleSaveConsent} className="space-y-4">
             {/* Overall Consent Toggle */}
-            <div className="p-4 rounded-2xl bg-teal-50 border border-teal-200">
+            <div className="p-4 rounded-2xl bg-blue-50 border border-blue-200">
               <label className="flex items-center justify-between cursor-pointer">
                 <div>
-                  <span className="font-bold text-sm text-teal-950 block">
+                  <span className="font-bold text-sm text-[#172554] block">
                     Overall Patient Consent
                   </span>
-                  <span className="text-xs text-teal-800">
+                  <span className="text-xs text-blue-900/80">
                     When disabled, all data access and notification alerts for this caregiver are immediately halted.
                   </span>
                 </div>

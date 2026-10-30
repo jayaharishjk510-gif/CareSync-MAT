@@ -62,29 +62,29 @@ export const Sidebar = ({ mobileOpen, setMobileOpen }) => {
         }`}
       >
         {/* Brand header */}
-        <div className="h-16 flex items-center gap-3 px-6 border-b border-slate-100">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-600 to-teal-400 flex items-center justify-center text-white shadow-md shadow-brand-500/20">
+        <div className="h-16 flex items-center gap-3 px-6 border-b border-blue-100/60">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#2563EB] to-[#60A5FA] flex items-center justify-center text-white shadow-md shadow-blue-500/20">
             <HeartPulse className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="font-extrabold text-lg text-slate-900 tracking-tight leading-none">
+            <h1 className="font-extrabold text-lg text-[#172554] tracking-tight leading-none">
               CareSync
             </h1>
-            <span className="text-[11px] font-semibold text-brand-600 uppercase tracking-wider">
+            <span className="text-[11px] font-semibold text-[#2563EB] uppercase tracking-wider">
               {isPatient ? 'Patient Portal' : 'Caregiver Portal'}
             </span>
           </div>
         </div>
 
         {/* User Card */}
-        <div className="p-4 mx-3 my-3 rounded-xl bg-slate-50 border border-slate-100">
+        <div className="p-4 mx-3 my-3 rounded-xl bg-[#EFF6FF] border border-blue-100">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-full bg-teal-100 text-teal-800 font-bold flex items-center justify-center text-sm">
+            <div className="w-9 h-9 rounded-full bg-blue-100 text-[#2563EB] font-bold flex items-center justify-center text-sm">
               {user?.name?.charAt(0) || 'U'}
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-slate-800 truncate">{user?.name}</p>
-              <p className="text-xs text-slate-500 truncate capitalize">{user?.role}</p>
+              <p className="text-sm font-semibold text-[#172554] truncate">{user?.name}</p>
+              <p className="text-xs text-blue-600/75 truncate capitalize">{user?.role}</p>
             </div>
           </div>
         </div>
@@ -101,8 +101,8 @@ export const Sidebar = ({ mobileOpen, setMobileOpen }) => {
                 className={({ isActive }) =>
                   `flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                     isActive
-                      ? 'bg-brand-50 text-brand-700 font-semibold'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                      ? 'bg-blue-50 text-[#2563EB] font-bold shadow-sm shadow-blue-100'
+                      : 'text-slate-600 hover:text-[#172554] hover:bg-blue-50/50'
                   }`
                 }
               >
@@ -121,9 +121,9 @@ export const Sidebar = ({ mobileOpen, setMobileOpen }) => {
         </nav>
 
         {/* Footer info banner */}
-        <div className="p-4 border-t border-slate-100 text-xs text-slate-400">
-          <p className="font-medium text-slate-600">CareSync Health v1.0</p>
-          <p className="mt-0.5">Family Medication & Adherence</p>
+        <div className="p-4 border-t border-blue-100/60 text-xs text-slate-400">
+          <p className="font-medium text-[#172554]">CareSync Health v1.0</p>
+          <p className="mt-0.5 text-slate-500">Family Medication & Adherence</p>
         </div>
       </aside>
     </>

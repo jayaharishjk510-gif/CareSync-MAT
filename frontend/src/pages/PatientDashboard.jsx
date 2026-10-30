@@ -76,17 +76,17 @@ export const PatientDashboard = () => {
   return (
     <div className="space-y-6">
       {/* Top Welcome Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-brand-600 via-teal-600 to-teal-700 p-6 sm:p-8 text-white shadow-xl shadow-brand-700/10">
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#2563EB] via-blue-600 to-[#1D4ED8] p-6 sm:p-8 text-white shadow-xl shadow-blue-900/10">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-xs font-semibold mb-3">
-              <Sparkles className="w-3.5 h-3.5 text-teal-200" />
+              <Sparkles className="w-3.5 h-3.5 text-blue-200" />
               Patient Health Portal
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
               Good day, {user?.name}
             </h1>
-            <p className="mt-1 text-teal-100 text-sm max-w-lg">
+            <p className="mt-1 text-blue-100 text-sm max-w-lg">
               Here is your medication adherence summary for today. Keep up the consistent streak!
             </p>
           </div>
@@ -94,14 +94,14 @@ export const PatientDashboard = () => {
           <div className="flex items-center gap-3">
             <Link
               to="/medications/new"
-              className="px-4 py-2.5 rounded-xl bg-white text-brand-700 hover:bg-teal-50 font-bold text-sm shadow-md transition-all flex items-center gap-1.5"
+              className="px-4 py-2.5 rounded-xl bg-white text-[#2563EB] hover:bg-blue-50 font-bold text-sm shadow-md transition-all flex items-center gap-1.5"
             >
               <Plus className="w-4 h-4" />
               Add Medicine
             </Link>
             <Link
               to="/caregivers"
-              className="px-4 py-2.5 rounded-xl bg-teal-800/40 hover:bg-teal-800/60 text-white font-semibold text-sm backdrop-blur-md transition-all"
+              className="px-4 py-2.5 rounded-xl bg-blue-900/40 hover:bg-blue-900/60 text-white font-semibold text-sm backdrop-blur-md transition-all"
             >
               Manage Caregivers
             </Link>
@@ -346,9 +346,9 @@ export const PatientDashboard = () => {
           </div>
 
           {/* Connected Caregivers Card */}
-          <div className="p-6 rounded-3xl bg-white border border-slate-100 shadow-sm">
-            <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2 pb-3 border-b border-slate-100">
-              <ShieldCheck className="w-4 h-4 text-teal-600" />
+          <div className="p-6 rounded-3xl bg-white border border-blue-100/60 shadow-sm">
+            <h3 className="font-bold text-sm text-[#172554] flex items-center gap-2 pb-3 border-b border-blue-100/60">
+              <ShieldCheck className="w-4 h-4 text-[#2563EB]" />
               Family Adherence Protection
             </h3>
             <p className="mt-3 text-xs text-slate-500 leading-relaxed">
@@ -357,7 +357,7 @@ export const PatientDashboard = () => {
             </p>
             <Link
               to="/caregivers"
-              className="mt-4 w-full py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center justify-center gap-2 transition-colors"
+              className="mt-4 w-full py-2.5 rounded-xl border border-blue-200 hover:bg-blue-50 text-[#172554] font-semibold text-xs flex items-center justify-center gap-2 transition-colors"
             >
               Configure Caregiver Alerts
               <ArrowRight className="w-3.5 h-3.5" />

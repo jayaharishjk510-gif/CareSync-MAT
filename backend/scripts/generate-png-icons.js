@@ -64,7 +64,7 @@ function generateTealPng(width, height) {
       const dy = y - cy;
       const dist = Math.sqrt(dx * dx + dy * dy);
 
-      // Teal background #0d9488 = [13, 148, 136]
+      // Primary #2563EB = [37, 99, 235] to Secondary #60A5FA = [96, 165, 250]
       if (dist <= radius) {
         // Draw heart/cross white accent in center
         const inCrossH = Math.abs(dy) < height * 0.08 && Math.abs(dx) < width * 0.22;
@@ -76,10 +76,10 @@ function generateTealPng(width, height) {
           rawBytes[offset++] = 255; // A
         } else {
           // Subtle gradient
-          const factor = (y / height) * 0.3;
-          rawBytes[offset++] = Math.round(13 * (1 + factor));
-          rawBytes[offset++] = Math.round(148 * (1 - factor * 0.2));
-          rawBytes[offset++] = Math.round(136 * (1 + factor * 0.4));
+          const factor = (y / height);
+          rawBytes[offset++] = Math.round(37 + factor * (96 - 37));
+          rawBytes[offset++] = Math.round(99 + factor * (165 - 99));
+          rawBytes[offset++] = Math.round(235 + factor * (250 - 235));
           rawBytes[offset++] = 255;
         }
       } else {

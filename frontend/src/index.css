@@ -4,12 +4,12 @@
 
 @layer base {
   body {
-    @apply bg-slate-50 text-slate-800 antialiased;
+    @apply bg-[#EFF6FF] text-[#172554] antialiased;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 }
 
-/* Custom scrollbars */
+/* Custom scrollbars in matching blue palette */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -18,5 +18,5 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  @apply bg-slate-200 rounded-full hover:bg-slate-300 transition-colors;
+  @apply bg-blue-200 rounded-full hover:bg-blue-300 transition-colors;
 }

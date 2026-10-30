@@ -8,7 +8,7 @@ export const Badge = ({ variant = 'default', children, className = '' }) => {
     pending: 'bg-amber-50 text-amber-700 border-amber-200',
     upcoming: 'bg-blue-50 text-blue-700 border-blue-200',
     lowStock: 'bg-orange-50 text-orange-700 border-orange-200',
-    accepted: 'bg-teal-50 text-teal-700 border-teal-200',
+    accepted: 'bg-blue-50 text-[#2563EB] border-blue-200',
     revoked: 'bg-slate-100 text-slate-500 border-slate-200',
   };
 

@@ -95,7 +95,7 @@ export const StockManagementPage = () => {
       {/* Header bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight">Stock & Refill Management</h1>
+          <h1 className="text-2xl font-black text-[#172554] tracking-tight">Stock & Refill Management</h1>
           <p className="text-sm text-slate-500">
             Monitor current pill counts, set threshold warnings, and record pharmacy pickups
           </p>
@@ -149,7 +149,7 @@ export const StockManagementPage = () => {
               <div>
                 <div className="flex items-start justify-between">
                   <div>
-                    <h3 className="font-extrabold text-base text-slate-900">{med.name}</h3>
+                    <h3 className="font-extrabold text-base text-[#172554]">{med.name}</h3>
                     <p className="text-xs text-slate-500 mt-0.5">
                       {med.dosageAmount} {med.dosageUnit} • <span className="capitalize">{med.form}</span>
                     </p>
@@ -163,7 +163,7 @@ export const StockManagementPage = () => {
 
                 <div className="mt-5">
                   <div className="flex items-baseline justify-between">
-                    <span className="text-3xl font-black text-slate-900">
+                    <span className="text-3xl font-black text-[#172554]">
                       {med.stock?.currentQuantity || 0}
                     </span>
                     <span className="text-xs text-slate-400">
@@ -175,7 +175,7 @@ export const StockManagementPage = () => {
                   <div className="mt-2 w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
                     <div
                       className={`h-full rounded-full transition-all duration-500 ${
-                        isLow ? 'bg-orange-500' : 'bg-teal-500'
+                        isLow ? 'bg-orange-500' : 'bg-[#2563EB]'
                       }`}
                       style={{ width: `${ratio}%` }}
                     />

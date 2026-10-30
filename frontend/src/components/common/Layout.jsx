@@ -18,7 +18,7 @@ export const Layout = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex">
+    <div className="min-h-screen bg-[#EFF6FF] text-[#172554] flex">
       {/* Persistent Sidebar */}
       <Sidebar mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
 

@@ -108,11 +108,11 @@ export const CaregiverDashboard = () => {
       {/* Patient Selector Strip */}
       <div className="p-4 rounded-3xl bg-white border border-slate-100 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-teal-50 text-brand-600 flex items-center justify-center font-bold">
+          <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center font-bold">
             <Users className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="font-extrabold text-sm text-slate-900">Monitoring Patient:</h2>
+            <h2 className="font-extrabold text-sm text-[#172554]">Monitoring Patient:</h2>
             <p className="text-xs text-slate-500">Select family member to review adherence</p>
           </div>
         </div>
@@ -142,21 +142,21 @@ export const CaregiverDashboard = () => {
       ) : (
         <>
           {/* Patient Header & Consent Status */}
-          <div className="p-6 rounded-3xl bg-gradient-to-r from-teal-700 to-slate-900 text-white shadow-xl shadow-teal-950/10">
+          <div className="p-6 rounded-3xl bg-gradient-to-r from-[#1E40AF] to-[#172554] text-white shadow-xl shadow-blue-950/10">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <span className="text-xs font-bold text-teal-300 uppercase tracking-wider block">
+                <span className="text-xs font-bold text-blue-200 uppercase tracking-wider block">
                   Family Member Health Dashboard
                 </span>
                 <h1 className="text-2xl font-black mt-1">{selectedPatient?.name}</h1>
-                <p className="text-xs text-teal-100 mt-0.5">
+                <p className="text-xs text-blue-100 mt-0.5">
                   {selectedPatient?.email} • Time Zone: {selectedPatient?.timeZone || 'UTC'}
                 </p>
               </div>
 
               <div className="flex items-center gap-2">
                 <div className="px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md text-xs font-semibold flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-teal-300" />
+                  <ShieldCheck className="w-4 h-4 text-blue-300" />
                   <span>
                     Consent: {rel?.patientConsentGranted ? 'Active & Granted' : 'Revoked'}
                   </span>

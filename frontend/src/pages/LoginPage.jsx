@@ -41,14 +41,14 @@ export const LoginPage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-      <div className="max-w-md w-full bg-white rounded-3xl p-8 border border-slate-100 shadow-xl shadow-slate-200/50">
+    <div className="min-h-screen bg-[#EFF6FF] flex items-center justify-center p-4">
+      <div className="max-w-md w-full bg-white rounded-3xl p-8 border border-blue-100 shadow-xl shadow-blue-500/5">
         {/* Brand header */}
         <div className="text-center mb-8">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-brand-600 to-teal-400 flex items-center justify-center text-white mx-auto shadow-md shadow-brand-500/20 mb-3">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#2563EB] to-[#60A5FA] flex items-center justify-center text-white mx-auto shadow-md shadow-blue-500/20 mb-3">
             <HeartPulse className="w-7 h-7" />
           </div>
-          <h2 className="text-2xl font-black text-slate-900 tracking-tight">Sign In to CareSync</h2>
+          <h2 className="text-2xl font-black text-[#172554] tracking-tight">Sign In to CareSync</h2>
           <p className="text-sm text-slate-500 mt-1">Manage schedules, track doses, and stay connected</p>
         </div>
 
