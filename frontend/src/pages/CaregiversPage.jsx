@@ -288,9 +288,8 @@ export const CaregiversPage = () => {
                       <div className="flex items-center justify-between">
                         <span className="text-slate-500">Patient Consent:</span>
                         <span
-                          className={`font-bold ${
-                            hasConsent ? 'text-[#2563EB]' : 'text-rose-600'
-                          }`}
+                          className={`font-bold ${hasConsent ? 'text-[#2563EB]' : 'text-rose-600'
+                            }`}
                         >
                           {hasConsent ? 'Granted' : 'Revoked'}
                         </span>

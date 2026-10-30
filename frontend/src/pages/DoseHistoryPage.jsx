@@ -121,9 +121,8 @@ export const DoseHistoryPage = () => {
                 <button
                   key={d}
                   onClick={() => setDaysFilter(d)}
-                  className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                    daysFilter === d ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'
-                  }`}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold ${daysFilter === d ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'
+                    }`}
                 >
                   {d}d
                 </button>
@@ -187,11 +186,10 @@ export const DoseHistoryPage = () => {
                   setStatusFilter(s);
                   setPage(1);
                 }}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold capitalize transition-all ${
-                  statusFilter === s
+                className={`px-3 py-1 rounded-lg text-xs font-semibold capitalize transition-all ${statusFilter === s
                     ? 'bg-white text-slate-900 shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
-                }`}
+                  }`}
               >
                 {s || 'All'}
               </button>
@@ -239,9 +237,9 @@ export const DoseHistoryPage = () => {
                     <td className="py-3 px-3 text-slate-500">
                       {dose.takenAt
                         ? new Date(dose.takenAt).toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })
                         : '—'}
                     </td>
                     <td className="py-3 px-3 text-slate-500">

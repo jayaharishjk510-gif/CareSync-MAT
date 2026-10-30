@@ -35,10 +35,20 @@ export const LandingPage = () => {
       {/* Top Navigation */}
       <header className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#2563EB] to-[#60A5FA] flex items-center justify-center text-white shadow-md shadow-blue-500/20">
-            <HeartPulse className="w-6 h-6" />
+          <img
+            src="/logo-emblem.png"
+            alt="CareSync Logo"
+            className="w-10 h-10 rounded-xl object-contain shadow-sm border border-blue-100 bg-white p-0.5"
+          />
+          <div className="flex flex-col">
+            <span className="font-extrabold text-xl tracking-tight leading-none">
+              <span className="text-[#172554]">Care</span>
+              <span className="text-[#2563EB]">Sync</span>
+            </span>
+            <span className="text-[10px] font-semibold text-[#2563EB] uppercase tracking-wider mt-0.5">
+              Medication & Adherence Tracker
+            </span>
           </div>
-          <span className="font-extrabold text-xl text-[#172554] tracking-tight">CareSync</span>
         </div>
 
         <div className="flex items-center gap-3">
@@ -70,7 +80,18 @@ export const LandingPage = () => {
       </header>
 
       {/* Hero Section */}
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 pt-12 pb-20 text-center">
+      <section className="max-w-5xl mx-auto px-4 sm:px-6 pt-8 pb-20 text-center">
+        {/* Brand Logo Presentation */}
+        <div className="flex justify-center mb-8">
+          <div className="p-3 sm:p-4 bg-white rounded-3xl shadow-xl shadow-blue-500/10 border border-blue-100 inline-flex items-center justify-center">
+            <img
+              src="/logo.png"
+              alt="CareSync — Medication and Adherence Tracker"
+              className="h-28 sm:h-36 w-auto object-contain"
+            />
+          </div>
+        </div>
+
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-100 text-[#2563EB] text-xs font-bold mb-6">
           <Sparkles className="w-3.5 h-3.5" />
           Medication Management & Caregiver Harmony
