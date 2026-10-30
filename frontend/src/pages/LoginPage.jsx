@@ -22,7 +22,7 @@ export const LoginPage = () => {
     try {
       const user = await login(email, password);
       showToast('Welcome back to CareSync!', 'success');
-      navigate(user.role === 'patient' ? '/dashboard' : '/caregiver-dashboard');
+      navigate(user?.role === 'caregiver' ? '/caregiver-dashboard' : '/dashboard');
     } catch (err) {
       setError(err.message || 'Invalid credentials.');
     } finally {

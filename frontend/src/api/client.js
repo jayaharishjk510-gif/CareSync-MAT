@@ -67,18 +67,34 @@ export const apiClient = async (endpoint, options = {}) => {
     // ------------------------------------------
     if (pathname === '/auth/register' && method === 'POST') {
       const user = await registerUser(rawBody);
-      return { success: true, message: 'Account created successfully', data: { user, token: `fb_${user._id}` } };
+      localStorage.setItem('caresync_user', JSON.stringify(user));
+      localStorage.setItem('caresync_token', `fb_${user._id}`);
+      return {
+        success: true,
+        message: 'Account created successfully',
+        data: { user, token: `fb_${user._id}`, ...user }
+      };
     }
 
     if (pathname === '/auth/login' && method === 'POST') {
       const user = await loginUser(rawBody.email, rawBody.password);
-      return { success: true, message: 'Login successful', data: { user, token: `fb_${user._id}` } };
+      localStorage.setItem('caresync_user', JSON.stringify(user));
+      localStorage.setItem('caresync_token', `fb_${user._id}`);
+      return {
+        success: true,
+        message: 'Login successful',
+        data: { user, token: `fb_${user._id}`, ...user }
+      };
     }
 
     if (pathname === '/auth/me' && method === 'GET') {
       if (!currentUser) return { success: false, data: null };
       const user = await getUserProfile(currentUser._id || currentUser.uid);
-      return { success: true, data: user || currentUser };
+      const activeUser = user || currentUser;
+      return {
+        success: true,
+        data: { user: activeUser, ...activeUser }
+      };
     }
 
     if (pathname === '/auth/profile' && method === 'PUT') {

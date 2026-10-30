@@ -26,7 +26,7 @@ export const LandingPage = () => {
       showToast(`Logged in as demo ${role}`, 'success');
       navigate(role === 'patient' ? '/dashboard' : '/caregiver-dashboard');
     } catch (err) {
-      showToast('Demo login failed. Make sure backend is running & seeded.', 'error');
+      showToast('Demo login error: ' + (err.message || 'Please try again'), 'error');
     }
   };
 

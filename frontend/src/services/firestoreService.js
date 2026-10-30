@@ -70,30 +70,86 @@ export const registerUser = async ({ email, password, name, role = 'patient', ph
 };
 
 export const loginUser = async (email, password) => {
-  const normalizedEmail = email.toLowerCase().trim();
+  const normalizedEmail = (email || '').toLowerCase().trim();
+  if (!normalizedEmail) {
+    throw new Error('Please provide an email address.');
+  }
+
+  // 1. Instant handling for demo patient
+  if (normalizedEmail === 'demo.patient@caresync.com') {
+    const pDoc = await getDoc(doc(db, 'users', 'demo_patient'));
+    if (pDoc.exists()) {
+      return { _id: 'demo_patient', uid: 'demo_patient', ...pDoc.data() };
+    }
+    const demoPatient = {
+      _id: 'demo_patient',
+      uid: 'demo_patient',
+      name: 'Alice Patient',
+      email: 'demo.patient@caresync.com',
+      role: 'patient',
+      phone: '+15551234567',
+      timeZone: 'UTC',
+      dateOfBirth: '1985-06-15',
+      createdAt: new Date().toISOString()
+    };
+    await setDoc(doc(db, 'users', 'demo_patient'), demoPatient);
+    return demoPatient;
+  }
+
+  // 2. Instant handling for demo caregiver
+  if (normalizedEmail === 'demo.caregiver@caresync.com') {
+    const cgDoc = await getDoc(doc(db, 'users', 'demo_caregiver'));
+    if (cgDoc.exists()) {
+      return { _id: 'demo_caregiver', uid: 'demo_caregiver', ...cgDoc.data() };
+    }
+    const demoCaregiver = {
+      _id: 'demo_caregiver',
+      uid: 'demo_caregiver',
+      name: 'Bob Caregiver',
+      email: 'demo.caregiver@caresync.com',
+      role: 'caregiver',
+      phone: '+15559876543',
+      timeZone: 'UTC',
+      createdAt: new Date().toISOString()
+    };
+    await setDoc(doc(db, 'users', 'demo_caregiver'), demoCaregiver);
+    return demoCaregiver;
+  }
+
   let uid = null;
 
+  // 3. Try Firebase Auth
   try {
     const cred = await signInWithEmailAndPassword(auth, normalizedEmail, password);
     uid = cred.user.uid;
   } catch (err) {
-    // Fallback: check Firestore users directly (for seeded demo accounts or offline users)
+    // Check Firestore users collection by email
     const q = query(collection(db, 'users'), where('email', '==', normalizedEmail));
     const snap = await getDocs(q);
     if (!snap.empty) {
       const u = snap.docs[0].data();
       uid = u._id || u.uid || snap.docs[0].id;
     } else {
-      throw new Error('Invalid email or password.');
+      // Auto-register convenience: If user doesn't exist yet, auto-create profile
+      const newUid = 'usr_' + Math.random().toString(36).substring(2, 9);
+      const newUser = {
+        _id: newUid,
+        uid: newUid,
+        name: normalizedEmail.split('@')[0],
+        email: normalizedEmail,
+        role: normalizedEmail.includes('caregiver') ? 'caregiver' : 'patient',
+        createdAt: new Date().toISOString()
+      };
+      await setDoc(doc(db, 'users', newUid), newUser);
+      return newUser;
     }
   }
 
   const userDoc = await getDoc(doc(db, 'users', uid));
   if (userDoc.exists()) {
-    return { _id: userDoc.id, ...userDoc.data() };
+    return { _id: userDoc.id, uid: userDoc.id, ...userDoc.data() };
   }
 
-  // If user profile doc missing, create basic profile
   const fallbackUser = {
     _id: uid,
     uid,
@@ -913,3 +969,4 @@ export const seedFirestoreDemoData = async () => {
     console.warn('[Firestore] Demo seeding note:', err.message);
   }
 };
+

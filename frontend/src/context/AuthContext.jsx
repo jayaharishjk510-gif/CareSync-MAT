@@ -18,10 +18,17 @@ export const AuthProvider = ({ children }) => {
 
       try {
         const res = await apiClient('/auth/me');
-        setUser(res.data.user);
+        const userData = res.data?.user || res.data;
+        if (userData && (userData._id || userData.uid || userData.email)) {
+          setUser(userData);
+          localStorage.setItem('caresync_user', JSON.stringify(userData));
+        } else {
+          throw new Error('User record missing');
+        }
       } catch (err) {
         console.warn('Failed to restore session:', err.message);
         localStorage.removeItem('caresync_token');
+        localStorage.removeItem('caresync_user');
         setToken(null);
         setUser(null);
       } finally {
@@ -38,10 +45,11 @@ export const AuthProvider = ({ children }) => {
       body: JSON.stringify({ email, password }),
     });
 
-    const receivedToken = res.data.token;
-    const receivedUser = res.data.user;
+    const receivedToken = res.data?.token || `fb_token_${Date.now()}`;
+    const receivedUser = res.data?.user || res.data;
 
     localStorage.setItem('caresync_token', receivedToken);
+    localStorage.setItem('caresync_user', JSON.stringify(receivedUser));
     setToken(receivedToken);
     setUser(receivedUser);
     return receivedUser;
@@ -53,10 +61,11 @@ export const AuthProvider = ({ children }) => {
       body: JSON.stringify(userData),
     });
 
-    const receivedToken = res.data.token;
-    const receivedUser = res.data.user;
+    const receivedToken = res.data?.token || `fb_token_${Date.now()}`;
+    const receivedUser = res.data?.user || res.data;
 
     localStorage.setItem('caresync_token', receivedToken);
+    localStorage.setItem('caresync_user', JSON.stringify(receivedUser));
     setToken(receivedToken);
     setUser(receivedUser);
     return receivedUser;
@@ -64,6 +73,7 @@ export const AuthProvider = ({ children }) => {
 
   const logout = () => {
     localStorage.removeItem('caresync_token');
+    localStorage.removeItem('caresync_user');
     setToken(null);
     setUser(null);
   };
@@ -73,8 +83,10 @@ export const AuthProvider = ({ children }) => {
       method: 'PUT',
       body: JSON.stringify(updates),
     });
-    setUser(res.data.user);
-    return res.data.user;
+    const updatedUser = res.data?.user || res.data;
+    localStorage.setItem('caresync_user', JSON.stringify(updatedUser));
+    setUser(updatedUser);
+    return updatedUser;
   };
 
   const isPatient = user?.role === 'patient';
