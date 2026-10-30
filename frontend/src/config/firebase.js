@@ -1,5 +1,7 @@
-import { initializeApp } from 'firebase/app';
+import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAnalytics, isSupported } from 'firebase/analytics';
+import { getFirestore } from 'firebase/firestore';
+import { getAuth } from 'firebase/auth';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -11,26 +13,20 @@ const firebaseConfig = {
   measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
 };
 
-export let firebaseApp = null;
+export const firebaseApp = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
+export const db = getFirestore(firebaseApp);
+export const auth = getAuth(firebaseApp);
+
 export let analytics = null;
-
-// Initialize Firebase safely inside a try/catch so missing config or adblockers never crash the app
-try {
-  if (firebaseConfig.apiKey && firebaseConfig.apiKey !== 'undefined') {
-    firebaseApp = initializeApp(firebaseConfig);
-
-    if (typeof window !== 'undefined') {
-      isSupported()
-        .then((supported) => {
-          if (supported && firebaseConfig.measurementId) {
-            analytics = getAnalytics(firebaseApp);
-          }
-        })
-        .catch(() => {});
-    }
-  }
-} catch (err) {
-  console.warn('[Firebase] Initialization skipped or failed safely:', err.message);
+if (typeof window !== 'undefined') {
+  isSupported()
+    .then((supported) => {
+      if (supported && firebaseConfig.measurementId) {
+        analytics = getAnalytics(firebaseApp);
+      }
+    })
+    .catch(() => {});
 }
+
 
 
