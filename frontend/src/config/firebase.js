@@ -11,16 +11,26 @@ const firebaseConfig = {
   measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
 };
 
-// Initialize Firebase
-export const firebaseApp = initializeApp(firebaseConfig);
-
-// Initialize Analytics conditionally
+export let firebaseApp = null;
 export let analytics = null;
-if (typeof window !== 'undefined') {
-  isSupported().then((supported) => {
-    if (supported && firebaseConfig.measurementId) {
-      analytics = getAnalytics(firebaseApp);
+
+// Initialize Firebase safely inside a try/catch so missing config or adblockers never crash the app
+try {
+  if (firebaseConfig.apiKey && firebaseConfig.apiKey !== 'undefined') {
+    firebaseApp = initializeApp(firebaseConfig);
+
+    if (typeof window !== 'undefined') {
+      isSupported()
+        .then((supported) => {
+          if (supported && firebaseConfig.measurementId) {
+            analytics = getAnalytics(firebaseApp);
+          }
+        })
+        .catch(() => {});
     }
-  }).catch(() => {});
+  }
+} catch (err) {
+  console.warn('[Firebase] Initialization skipped or failed safely:', err.message);
 }
+
 

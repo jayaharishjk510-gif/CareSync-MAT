@@ -1,14 +1,18 @@
-const CACHE_NAME = 'caresync-v1';
-const API_CACHE_NAME = 'caresync-api-v1';
+const CACHE_NAME = 'caresync-v4';
+const API_CACHE_NAME = 'caresync-api-v4';
 
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/favicon.svg',
-  '/icons/icon.svg',
+  '/logo.jpg',
+  '/logo.png',
+  '/logo-emblem.png',
+  '/favicon.png',
+  '/favicon.ico',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
+  '/icons/icon-maskable.png',
   '/icons/apple-touch-icon.png'
 ];
 
@@ -23,21 +27,33 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
 
-// Activate: clean up outdated caches and claim clients
+// Activate: clean up outdated caches and claim clients immediately
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.map((key) => {
-          if (key !== CACHE_NAME && key !== API_CACHE_NAME) {
-            console.log('[ServiceWorker] Removing old cache:', key);
-            return caches.delete(key);
-          }
-        })
-      );
-    })
+    caches
+      .keys()
+      .then((keys) => {
+        return Promise.all(
+          keys.map((key) => {
+            if (key !== CACHE_NAME && key !== API_CACHE_NAME) {
+              console.log('[ServiceWorker] Removing old cache version:', key);
+              return caches.delete(key);
+            }
+          })
+        );
+      })
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
+});
+
+// Listen for message events (e.g. SKIP_WAITING or CLEAR_CACHE)
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+  if (event.data && event.data.type === 'CLEAR_CACHE') {
+    caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k))));
+  }
 });
 
 // Fetch handler: smart caching strategy
@@ -55,7 +71,6 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((networkResponse) => {
-          // If valid response, clone and update API cache
           if (networkResponse && networkResponse.status === 200) {
             const responseClone = networkResponse.clone();
             caches.open(API_CACHE_NAME).then((cache) => {
@@ -70,7 +85,6 @@ self.addEventListener('fetch', (event) => {
           if (cachedResponse) {
             return cachedResponse;
           }
-          // If not in cache, return an offline JSON payload
           return new Response(
             JSON.stringify({
               success: false,
@@ -87,7 +101,31 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Static Assets & Navigation: Cache-First with Network Fallback
+  // 2. Navigation & HTML: NETWORK-FIRST to prevent stale index.html pointing to obsolete hashed JS chunks
+  if (request.mode === 'navigate' || request.headers.get('accept')?.includes('text/html')) {
+    event.respondWith(
+      fetch(request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const responseClone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(request, responseClone);
+            });
+          }
+          return networkResponse;
+        })
+        .catch(async () => {
+          const cachedResponse = await caches.match(request);
+          if (cachedResponse) {
+            return cachedResponse;
+          }
+          return caches.match('/index.html');
+        })
+    );
+    return;
+  }
+
+  // 3. Static Assets: Cache-First with Network Fallback, but verify content-type
   event.respondWith(
     caches.match(request).then((cachedResponse) => {
       if (cachedResponse) {
@@ -101,6 +139,14 @@ self.addEventListener('fetch', (event) => {
             networkResponse.status === 200 &&
             networkResponse.type === 'basic'
           ) {
+            // Guard: If requesting a JS/CSS chunk but server rewrote 404 to index.html, do NOT cache or return as script
+            const contentType = networkResponse.headers.get('content-type') || '';
+            const isAsset = url.pathname.startsWith('/assets/');
+            if (isAsset && contentType.includes('text/html')) {
+              console.warn('[ServiceWorker] Detected HTML rewrite for missing asset:', url.pathname);
+              return networkResponse;
+            }
+
             const responseClone = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => {
               cache.put(request, responseClone);
@@ -109,7 +155,6 @@ self.addEventListener('fetch', (event) => {
           return networkResponse;
         })
         .catch(async () => {
-          // If HTML navigation failed offline, return cached index.html
           if (request.headers.get('accept')?.includes('text/html')) {
             return caches.match('/index.html');
           }
@@ -151,4 +196,3 @@ self.addEventListener('notificationclick', (event) => {
     })
   );
 });
-

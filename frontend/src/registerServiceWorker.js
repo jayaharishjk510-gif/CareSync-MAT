@@ -6,13 +6,17 @@ export const registerServiceWorker = () => {
         .then((registration) => {
           console.log('[PWA] Service Worker registered successfully with scope:', registration.scope);
 
+          // Force check for updates on each page load
+          registration.update().catch(() => {});
+
           registration.onupdatefound = () => {
             const installingWorker = registration.installing;
             if (installingWorker) {
               installingWorker.onstatechange = () => {
                 if (installingWorker.state === 'installed') {
                   if (navigator.serviceWorker.controller) {
-                    console.log('[PWA] New content available; please refresh.');
+                    console.log('[PWA] New version detected! Activating...');
+                    installingWorker.postMessage({ type: 'SKIP_WAITING' });
                   } else {
                     console.log('[PWA] Content cached for offline use.');
                   }
@@ -24,7 +28,15 @@ export const registerServiceWorker = () => {
         .catch((error) => {
           console.warn('[PWA] Service Worker registration failed:', error);
         });
+
+      // Reload smoothly when a new service worker takes control
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!refreshing) {
+          refreshing = true;
+          window.location.reload();
+        }
+      });
     });
   }
 };
-
