@@ -108,3 +108,4 @@ fs.writeFileSync(path.join(outDir, 'icon-192.png'), generateTealPng(192, 192));
 fs.writeFileSync(path.join(outDir, 'icon-512.png'), generateTealPng(512, 512));
 fs.writeFileSync(path.join(outDir, 'apple-touch-icon.png'), generateTealPng(180, 180));
 console.log('✅ Generated PWA PNG icons: icon-192.png, icon-512.png, apple-touch-icon.png');
+

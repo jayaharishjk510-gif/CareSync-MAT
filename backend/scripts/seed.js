@@ -9,14 +9,16 @@ import { NotificationLog } from '../src/models/NotificationLog.js';
 import { RefillHistory } from '../src/models/RefillHistory.js';
 import { generateDosesForPatient } from '../src/services/doseGenerationService.js';
 
-const runSeed = async () => {
+export const seedDatabase = async (auto = false) => {
   console.log('=====================================================');
   console.log('🌿 [SEED] CareSync Demo Seed Script');
   console.log('⚠️  Notice: Synthetic demo data for demonstration purposes only.');
   console.log('=====================================================');
 
   try {
-    await connectDB();
+    if (!auto) {
+      await connectDB();
+    }
 
     console.log('[SEED] Clearing existing synthetic records...');
     await Promise.all([
@@ -267,13 +269,20 @@ const runSeed = async () => {
     console.log('  Caregiver: demo.caregiver@caresync.com / Password123!');
     console.log('=====================================================');
 
-    await disconnectDB();
-    process.exit(0);
+    if (!auto) {
+      await disconnectDB();
+      process.exit(0);
+    }
   } catch (error) {
     console.error('❌ [SEED] Error during seeding:', error);
-    await disconnectDB();
-    process.exit(1);
+    if (!auto) {
+      await disconnectDB();
+      process.exit(1);
+    }
   }
 };
 
-runSeed();
+// Check if run directly
+if (process.argv[1]?.endsWith('seed.js')) {
+  seedDatabase(false);
+}

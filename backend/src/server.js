@@ -2,10 +2,19 @@ import app from './app.js';
 import { connectDB, disconnectDB } from './config/db.js';
 import { config } from './config/env.js';
 import { initScheduler } from './services/reminderScheduler.js';
+import { User } from './models/User.js';
+import { seedDatabase } from '../scripts/seed.js';
 
 const startServer = async () => {
   try {
     await connectDB();
+
+    // Auto-seed demo data if database is empty for seamless local exploration
+    const userCount = await User.countDocuments();
+    if (userCount === 0) {
+      console.log('[Server] Database is empty. Auto-seeding initial demo records...');
+      await seedDatabase(true);
+    }
 
     // Start background jobs scheduler
     initScheduler();
