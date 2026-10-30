@@ -7,12 +7,30 @@ export const getAdherenceStats = async (req, res, next) => {
     let targetPatientId = req.user._id;
 
     if (req.user.role === 'caregiver') {
-      const { patientId } = req.query;
+      let { patientId } = req.query;
+
       if (!patientId) {
-        return res.status(400).json({
-          success: false,
-          message: 'Caregivers must provide patientId.'
+        const firstRel = await CaregiverRelationship.findOne({
+          caregiverId: req.user._id,
+          status: 'accepted',
+          patientConsentGranted: true
         });
+        if (firstRel) {
+          patientId = firstRel.patientId;
+        } else {
+          return res.status(200).json({
+            success: true,
+            data: {
+              summary: {
+                totalDoses: 0,
+                takenDoses: 0,
+                missedDoses: 0,
+                adherenceRate: 100
+              },
+              chartData: []
+            }
+          });
+        }
       }
 
       const relationship = await CaregiverRelationship.findOne({

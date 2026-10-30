@@ -13,8 +13,8 @@ import { combineDateAndTime, getDatesInRange, isDoseOverdue } from '../utils/dat
  */
 export const generateDosesForPatient = async (
   patientId,
-  startDate = new Date(),
-  endDate = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000)
+  startDate = new Date(Date.now() - 24 * 60 * 60 * 1000),
+  endDate = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000)
 ) => {
   // 1. Fetch active medications for the patient
   const activeMeds = await Medication.find({ patientId, isActive: true });

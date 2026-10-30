@@ -16,12 +16,16 @@ import { useNotification } from '../context/NotificationContext';
 import { Modal } from '../components/common/Modal';
 import { Badge } from '../components/common/Badge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
+import { useAuth } from '../context/AuthContext';
+import { CaregiverPatientBar } from '../components/common/CaregiverPatientBar';
 
 export const StockManagementPage = () => {
+  const { isPatient, isCaregiver } = useAuth();
   const { showToast } = useNotification();
   const [stockData, setStockData] = useState({ medications: [], lowStockCount: 0 });
   const [refillHistory, setRefillHistory] = useState({ history: [], pagination: {} });
   const [loading, setLoading] = useState(true);
+  const [selectedPatientId, setSelectedPatientId] = useState('');
 
   // Refill modal
   const [modalOpen, setModalOpen] = useState(false);
@@ -34,13 +38,17 @@ export const StockManagementPage = () => {
   const fetchData = async () => {
     try {
       setLoading(true);
+      const query = selectedPatientId ? `?patientId=${selectedPatientId}` : '';
+      const refillQuery = selectedPatientId
+        ? `?page=${page}&limit=10&patientId=${selectedPatientId}`
+        : `?page=${page}&limit=10`;
       const [overviewRes, refillsRes] = await Promise.all([
-        apiClient('/stock/overview'),
-        apiClient(`/stock/refills?page=${page}&limit=10`),
+        apiClient(`/stock/overview${query}`),
+        apiClient(`/stock/refills${refillQuery}`),
       ]);
-      setStockData(overviewRes.data);
-      setRefillHistory(refillsRes.data);
-      if (overviewRes.data.medications?.length > 0 && !refillMedId) {
+      setStockData(overviewRes.data || { medications: [], lowStockCount: 0 });
+      setRefillHistory(refillsRes.data || { history: [], pagination: {} });
+      if (overviewRes.data?.medications?.length > 0 && !refillMedId) {
         setRefillMedId(overviewRes.data.medications[0]._id);
       }
     } catch (err) {
@@ -52,7 +60,7 @@ export const StockManagementPage = () => {
 
   useEffect(() => {
     fetchData();
-  }, [page]);
+  }, [page, selectedPatientId]);
 
   const handleAddRefill = async (e) => {
     e.preventDefault();
@@ -110,6 +118,12 @@ export const StockManagementPage = () => {
           Record Refill
         </button>
       </div>
+
+      {/* Caregiver Patient Switcher */}
+      <CaregiverPatientBar
+        selectedPatientId={selectedPatientId}
+        onSelectPatient={setSelectedPatientId}
+      />
 
       {/* Low Stock Warning Banner if any */}
       {lowStockCount > 0 && (

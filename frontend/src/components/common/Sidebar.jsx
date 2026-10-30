@@ -62,18 +62,15 @@ export const Sidebar = ({ mobileOpen, setMobileOpen }) => {
         }`}
       >
         {/* Brand header */}
-        <div className="h-16 flex items-center gap-3 px-5 border-b border-blue-100/60">
-          <img
-            src="/logo-emblem.png"
-            alt="CareSync Logo"
-            className="w-10 h-10 rounded-xl object-contain shadow-sm border border-blue-100 bg-white p-0.5 shrink-0"
-          />
-          <div className="min-w-0">
-            <h1 className="font-extrabold text-lg tracking-tight leading-none">
-              <span className="text-[#172554]">Care</span>
-              <span className="text-[#2563EB]">Sync</span>
+        <div className="h-16 flex items-center gap-3 px-6 border-b border-blue-100/60">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#2563EB] to-[#60A5FA] flex items-center justify-center text-white shadow-md shadow-blue-500/20">
+            <HeartPulse className="w-6 h-6" />
+          </div>
+          <div>
+            <h1 className="font-extrabold text-lg text-[#172554] tracking-tight leading-none">
+              CareSync
             </h1>
-            <span className="text-[10px] font-semibold text-[#2563EB] uppercase tracking-wider block mt-1">
+            <span className="text-[11px] font-semibold text-[#2563EB] uppercase tracking-wider">
               {isPatient ? 'Patient Portal' : 'Caregiver Portal'}
             </span>
           </div>

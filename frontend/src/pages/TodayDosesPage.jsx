@@ -14,18 +14,23 @@ import { useNotification } from '../context/NotificationContext';
 import { Badge } from '../components/common/Badge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { EmptyState } from '../components/common/EmptyState';
+import { useAuth } from '../context/AuthContext';
+import { CaregiverPatientBar } from '../components/common/CaregiverPatientBar';
 
 export const TodayDosesPage = () => {
+  const { isPatient, isCaregiver } = useAuth();
   const { showToast } = useNotification();
   const [data, setData] = useState({ doses: [], summary: {} });
   const [loading, setLoading] = useState(true);
   const [confirmingId, setConfirmingId] = useState(null);
+  const [selectedPatientId, setSelectedPatientId] = useState('');
 
   const fetchTodayDoses = async () => {
     try {
       setLoading(true);
-      const res = await apiClient('/doses/today');
-      setData(res.data);
+      const query = selectedPatientId ? `?patientId=${selectedPatientId}` : '';
+      const res = await apiClient(`/doses/today${query}`);
+      setData(res.data || { doses: [], summary: {} });
     } catch (err) {
       showToast('Error loading today doses: ' + err.message, 'error');
     } finally {
@@ -35,7 +40,7 @@ export const TodayDosesPage = () => {
 
   useEffect(() => {
     fetchTodayDoses();
-  }, []);
+  }, [selectedPatientId]);
 
   const handleTakeDose = async (doseId) => {
     try {
@@ -97,6 +102,12 @@ export const TodayDosesPage = () => {
           Refresh & Sync Doses
         </button>
       </div>
+
+      {/* Caregiver Patient Switcher */}
+      <CaregiverPatientBar
+        selectedPatientId={selectedPatientId}
+        onSelectPatient={setSelectedPatientId}
+      />
 
       {/* Daily Completion Progress Banner */}
       <div className="p-6 rounded-3xl bg-white border border-slate-100 shadow-sm">

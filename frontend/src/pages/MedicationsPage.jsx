@@ -16,18 +16,23 @@ import { useNotification } from '../context/NotificationContext';
 import { Badge } from '../components/common/Badge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { EmptyState } from '../components/common/EmptyState';
+import { useAuth } from '../context/AuthContext';
+import { CaregiverPatientBar } from '../components/common/CaregiverPatientBar';
 
 export const MedicationsPage = () => {
+  const { isPatient, isCaregiver } = useAuth();
   const { showToast } = useNotification();
   const [medications, setMedications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filterActive, setFilterActive] = useState('all'); // 'all', 'active', 'inactive'
+  const [selectedPatientId, setSelectedPatientId] = useState('');
 
   const fetchMedications = async () => {
     try {
       setLoading(true);
-      const res = await apiClient('/medications');
+      const query = selectedPatientId ? `?patientId=${selectedPatientId}` : '';
+      const res = await apiClient(`/medications${query}`);
       setMedications(res.data || []);
     } catch (err) {
       showToast('Error loading medications: ' + err.message, 'error');
@@ -38,7 +43,7 @@ export const MedicationsPage = () => {
 
   useEffect(() => {
     fetchMedications();
-  }, []);
+  }, [selectedPatientId]);
 
   const handleDeactivate = async (id, name, currentStatus) => {
     if (!window.confirm(`Are you sure you want to ${currentStatus ? 'deactivate' : 'activate'} ${name}?`)) {
@@ -80,16 +85,28 @@ export const MedicationsPage = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black text-[#172554] tracking-tight">Medications</h1>
-          <p className="text-sm text-slate-500">Manage prescriptions, forms, and stock quantities</p>
+          <p className="text-sm text-slate-500">
+            {isCaregiver
+              ? 'View prescription details, dosage, and stock for connected patients'
+              : 'Manage prescriptions, forms, and stock quantities'}
+          </p>
         </div>
-        <Link
-          to="/medications/new"
-          className="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm shadow-sm transition-all flex items-center justify-center gap-2"
-        >
-          <Plus className="w-4 h-4" />
-          Add Medication
-        </Link>
+        {isPatient && (
+          <Link
+            to="/medications/new"
+            className="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm shadow-sm transition-all flex items-center justify-center gap-2"
+          >
+            <Plus className="w-4 h-4" />
+            Add Medication
+          </Link>
+        )}
       </div>
+
+      {/* Caregiver Patient Switcher */}
+      <CaregiverPatientBar
+        selectedPatientId={selectedPatientId}
+        onSelectPatient={setSelectedPatientId}
+      />
 
       {/* Search & filter toolbar */}
       <div className="flex flex-col sm:flex-row items-center gap-3">

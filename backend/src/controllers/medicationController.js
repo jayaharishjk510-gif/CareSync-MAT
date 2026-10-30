@@ -9,12 +9,25 @@ export const getMedications = async (req, res, next) => {
 
     // If a caregiver is querying for a patient
     if (req.user.role === 'caregiver') {
-      const { patientId } = req.query;
+      let { patientId } = req.query;
+
+      // Auto-fallback to first accepted patient if patientId is not explicitly passed
       if (!patientId) {
-        return res.status(400).json({
-          success: false,
-          message: 'Caregivers must provide a patientId query parameter.'
+        const firstRel = await CaregiverRelationship.findOne({
+          caregiverId: req.user._id,
+          status: 'accepted',
+          patientConsentGranted: true
         });
+        if (firstRel) {
+          patientId = firstRel.patientId;
+        } else {
+          return res.status(200).json({
+            success: true,
+            count: 0,
+            data: [],
+            message: 'No linked patients with active consent found.'
+          });
+        }
       }
 
       // Verify active caregiver relationship with consent
@@ -106,7 +119,8 @@ export const createMedication = async (req, res, next) => {
       startDate,
       endDate,
       prescribingDoctor,
-      stock
+      stock,
+      schedule
     } = req.body;
 
     const medication = await Medication.create({
@@ -127,9 +141,30 @@ export const createMedication = async (req, res, next) => {
       }
     });
 
+    // Auto-create MedicationSchedule if provided or default to 08:00 AM once daily
+    const timesOfDay =
+      schedule?.timesOfDay && schedule.timesOfDay.length > 0
+        ? schedule.timesOfDay
+        : ['08:00'];
+    const daysOfWeek = schedule?.daysOfWeek || [0, 1, 2, 3, 4, 5, 6];
+
+    await MedicationSchedule.create({
+      patientId: req.user._id,
+      medicationId: medication._id,
+      timesOfDay,
+      daysOfWeek,
+      startDate: new Date(startDate),
+      endDate: endDate ? new Date(endDate) : undefined,
+      gracePeriodMinutes: schedule?.gracePeriodMinutes || 60,
+      dosageInstructions: instructions || ''
+    });
+
+    // Generate upcoming doses for today and subsequent days immediately
+    await generateDosesForPatient(req.user._id);
+
     res.status(201).json({
       success: true,
-      message: 'Medication created successfully.',
+      message: 'Medication and schedule created successfully. Doses are now active.',
       data: medication
     });
   } catch (error) {

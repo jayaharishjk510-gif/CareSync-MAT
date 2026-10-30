@@ -16,8 +16,11 @@ import { Modal } from '../components/common/Modal';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { EmptyState } from '../components/common/EmptyState';
 import { Badge } from '../components/common/Badge';
+import { useAuth } from '../context/AuthContext';
+import { CaregiverPatientBar } from '../components/common/CaregiverPatientBar';
 
 export const SchedulesPage = () => {
+  const { isPatient, isCaregiver } = useAuth();
   const [searchParams] = useSearchParams();
   const selectedMedFilter = searchParams.get('medicationId');
 
@@ -27,6 +30,7 @@ export const SchedulesPage = () => {
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [selectedPatientId, setSelectedPatientId] = useState('');
 
   // New schedule form state
   const [formData, setFormData] = useState({
@@ -43,9 +47,10 @@ export const SchedulesPage = () => {
   const fetchData = async () => {
     try {
       setLoading(true);
+      const query = selectedPatientId ? `?patientId=${selectedPatientId}` : '';
       const [schedRes, medsRes] = await Promise.all([
-        apiClient('/schedules'),
-        apiClient('/medications?activeOnly=true'),
+        apiClient(`/schedules${query}`),
+        apiClient(`/medications?activeOnly=true${selectedPatientId ? `&patientId=${selectedPatientId}` : ''}`),
       ]);
       setSchedules(schedRes.data || []);
       setMedications(medsRes.data || []);
@@ -61,7 +66,7 @@ export const SchedulesPage = () => {
 
   useEffect(() => {
     fetchData();
-  }, []);
+  }, [selectedPatientId]);
 
   const handleAddTime = () => {
     if (!formData.newTime) return;
@@ -159,18 +164,28 @@ export const SchedulesPage = () => {
         <div>
           <h1 className="text-2xl font-black text-[#172554] tracking-tight">Medication Schedules</h1>
           <p className="text-sm text-slate-500">
-            Define daily times, active days of week, and overdue grace periods
+            {isCaregiver
+              ? 'View daily times, active days of week, and overdue grace periods for connected patients'
+              : 'Define daily times, active days of week, and overdue grace periods'}
           </p>
         </div>
-        <button
-          onClick={() => setModalOpen(true)}
-          disabled={medications.length === 0}
-          className="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50"
-        >
-          <Plus className="w-4 h-4" />
-          Create Schedule
-        </button>
+        {isPatient && (
+          <button
+            onClick={() => setModalOpen(true)}
+            disabled={medications.length === 0}
+            className="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+          >
+            <Plus className="w-4 h-4" />
+            Create Schedule
+          </button>
+        )}
       </div>
+
+      {/* Caregiver Patient Switcher */}
+      <CaregiverPatientBar
+        selectedPatientId={selectedPatientId}
+        onSelectPatient={setSelectedPatientId}
+      />
 
       {displayedSchedules.length === 0 ? (
         <EmptyState

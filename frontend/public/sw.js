@@ -1,18 +1,14 @@
-const CACHE_NAME = 'caresync-v2';
-const API_CACHE_NAME = 'caresync-api-v2';
+const CACHE_NAME = 'caresync-v1';
+const API_CACHE_NAME = 'caresync-api-v1';
 
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/logo.jpg',
-  '/logo.png',
-  '/logo-emblem.png',
-  '/favicon.png',
-  '/favicon.ico',
+  '/favicon.svg',
+  '/icons/icon.svg',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
-  '/icons/icon-maskable.png',
   '/icons/apple-touch-icon.png'
 ];
 

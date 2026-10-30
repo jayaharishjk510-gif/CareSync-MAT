@@ -91,11 +91,9 @@ export const PwaInstallPrompt = () => {
       {showInstallBanner && (
         <div className="fixed bottom-5 left-4 right-4 sm:left-auto sm:right-6 sm:w-96 z-50 bg-white rounded-2xl shadow-2xl border border-slate-100 p-4 transition-all duration-300 animate-slide-up">
           <div className="flex items-start gap-3">
-            <img
-              src="/logo-emblem.png"
-              alt="CareSync"
-              className="w-10 h-10 rounded-xl object-contain border border-blue-100 bg-white p-0.5 shrink-0 shadow-sm"
-            />
+            <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
+              <Smartphone className="w-5 h-5" />
+            </div>
 
             <div className="flex-1 min-w-0">
               <h4 className="font-bold text-sm text-[#172554] leading-snug">

@@ -53,20 +53,10 @@ export const RegisterPage = () => {
       <div className="max-w-lg w-full bg-white rounded-3xl p-8 border border-blue-100 shadow-xl shadow-blue-500/5">
         {/* Brand header */}
         <div className="text-center mb-6">
-          <div className="inline-block p-2.5 bg-white rounded-2xl shadow-md shadow-blue-500/5 border border-blue-100 mb-3">
-            <img
-              src="/logo-emblem.png"
-              alt="CareSync Logo"
-              className="w-14 h-14 object-contain mx-auto"
-            />
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#2563EB] to-[#60A5FA] flex items-center justify-center text-white mx-auto shadow-md shadow-blue-500/20 mb-3">
+            <HeartPulse className="w-7 h-7" />
           </div>
-          <h2 className="text-2xl font-black tracking-tight leading-tight">
-            <span className="text-[#172554]">Care</span>
-            <span className="text-[#2563EB]">Sync</span>
-          </h2>
-          <p className="text-[11px] font-semibold text-[#2563EB] uppercase tracking-wider mt-0.5">
-            Medication & Adherence Tracker
-          </p>
+          <h2 className="text-2xl font-black text-[#172554] tracking-tight">Create CareSync Account</h2>
           <p className="text-sm text-slate-500 mt-1">Select your role to get started</p>
         </div>
 

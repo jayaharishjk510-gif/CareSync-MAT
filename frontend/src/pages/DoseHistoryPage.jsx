@@ -24,12 +24,16 @@ import { apiClient } from '../api/client';
 import { useNotification } from '../context/NotificationContext';
 import { Badge } from '../components/common/Badge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
+import { useAuth } from '../context/AuthContext';
+import { CaregiverPatientBar } from '../components/common/CaregiverPatientBar';
 
 export const DoseHistoryPage = () => {
+  const { isCaregiver } = useAuth();
   const { showToast } = useNotification();
   const [historyData, setHistoryData] = useState({ doses: [], pagination: {} });
   const [adherenceStats, setAdherenceStats] = useState({ summary: {}, chartData: [] });
   const [loading, setLoading] = useState(true);
+  const [selectedPatientId, setSelectedPatientId] = useState('');
 
   // Filters
   const [statusFilter, setStatusFilter] = useState('');
@@ -39,12 +43,13 @@ export const DoseHistoryPage = () => {
   const fetchData = async () => {
     try {
       setLoading(true);
+      const patientQuery = selectedPatientId ? `&patientId=${selectedPatientId}` : '';
       const [histRes, statsRes] = await Promise.all([
-        apiClient(`/doses/history?page=${page}&limit=10${statusFilter ? `&status=${statusFilter}` : ''}`),
-        apiClient(`/adherence/stats?days=${daysFilter}`),
+        apiClient(`/doses/history?page=${page}&limit=10${statusFilter ? `&status=${statusFilter}` : ''}${patientQuery}`),
+        apiClient(`/adherence/stats?days=${daysFilter}${selectedPatientId ? `&patientId=${selectedPatientId}` : ''}`),
       ]);
-      setHistoryData(histRes.data);
-      setAdherenceStats(statsRes.data);
+      setHistoryData(histRes.data || { doses: [], pagination: {} });
+      setAdherenceStats(statsRes.data || { summary: {}, chartData: [] });
     } catch (err) {
       showToast('Error loading history: ' + err.message, 'error');
     } finally {
@@ -54,7 +59,7 @@ export const DoseHistoryPage = () => {
 
   useEffect(() => {
     fetchData();
-  }, [page, statusFilter, daysFilter]);
+  }, [page, statusFilter, daysFilter, selectedPatientId]);
 
   if (loading && !historyData.doses?.length) {
     return <LoadingSpinner fullPage label="Calculating adherence analytics..." />;
@@ -72,6 +77,12 @@ export const DoseHistoryPage = () => {
           Monitor your consistency, streak milestones, and past dose records
         </p>
       </div>
+
+      {/* Caregiver Patient Switcher */}
+      <CaregiverPatientBar
+        selectedPatientId={selectedPatientId}
+        onSelectPatient={setSelectedPatientId}
+      />
 
       {/* Adherence Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">

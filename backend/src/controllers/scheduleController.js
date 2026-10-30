@@ -8,12 +8,24 @@ export const getSchedules = async (req, res, next) => {
     let targetPatientId = req.user._id;
 
     if (req.user.role === 'caregiver') {
-      const { patientId } = req.query;
+      let { patientId } = req.query;
+
       if (!patientId) {
-        return res.status(400).json({
-          success: false,
-          message: 'Caregivers must supply a patientId.'
+        const firstRel = await CaregiverRelationship.findOne({
+          caregiverId: req.user._id,
+          status: 'accepted',
+          patientConsentGranted: true
         });
+        if (firstRel) {
+          patientId = firstRel.patientId;
+        } else {
+          return res.status(200).json({
+            success: true,
+            count: 0,
+            data: [],
+            message: 'No linked patients found.'
+          });
+        }
       }
 
       const relationship = await CaregiverRelationship.findOne({

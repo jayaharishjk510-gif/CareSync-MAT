@@ -7,12 +7,26 @@ export const getStockOverview = async (req, res, next) => {
     let targetPatientId = req.user._id;
 
     if (req.user.role === 'caregiver') {
-      const { patientId } = req.query;
+      let { patientId } = req.query;
+
       if (!patientId) {
-        return res.status(400).json({
-          success: false,
-          message: 'Caregivers must provide patientId.'
+        const firstRel = await CaregiverRelationship.findOne({
+          caregiverId: req.user._id,
+          status: 'accepted',
+          patientConsentGranted: true
         });
+        if (firstRel) {
+          patientId = firstRel.patientId;
+        } else {
+          return res.status(200).json({
+            success: true,
+            data: {
+              medications: [],
+              lowStockCount: 0,
+              lowStockMedications: []
+            }
+          });
+        }
       }
 
       const relationship = await CaregiverRelationship.findOne({
@@ -101,8 +115,26 @@ export const addRefill = async (req, res, next) => {
 
 export const getRefillHistory = async (req, res, next) => {
   try {
+    let targetPatientId = req.user._id;
+
+    if (req.user.role === 'caregiver') {
+      let { patientId } = req.query;
+      if (!patientId) {
+        const firstRel = await CaregiverRelationship.findOne({
+          caregiverId: req.user._id,
+          status: 'accepted',
+          patientConsentGranted: true
+        });
+        if (firstRel) {
+          targetPatientId = firstRel.patientId;
+        }
+      } else {
+        targetPatientId = patientId;
+      }
+    }
+
     const { medicationId, page = 1, limit = 15 } = req.query;
-    const query = { patientId: req.user._id };
+    const query = { patientId: targetPatientId };
 
     if (medicationId) {
       query.medicationId = medicationId;

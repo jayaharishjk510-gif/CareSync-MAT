@@ -3,18 +3,39 @@ import { Medication } from '../models/Medication.js';
 import { CaregiverRelationship } from '../models/CaregiverRelationship.js';
 import { generateDosesForPatient } from '../services/doseGenerationService.js';
 import { checkAndNotifyLowStock } from '../services/notificationService.js';
+import { formatDateToUTCString } from '../utils/dateUtils.js';
 
 export const getTodayDoses = async (req, res, next) => {
   try {
     let targetPatientId = req.user._id;
 
     if (req.user.role === 'caregiver') {
-      const { patientId } = req.query;
+      let { patientId } = req.query;
+
       if (!patientId) {
-        return res.status(400).json({
-          success: false,
-          message: 'Caregivers must provide patientId.'
+        const firstRel = await CaregiverRelationship.findOne({
+          caregiverId: req.user._id,
+          status: 'accepted',
+          patientConsentGranted: true
         });
+        if (firstRel) {
+          patientId = firstRel.patientId;
+        } else {
+          return res.status(200).json({
+            success: true,
+            data: {
+              doses: [],
+              summary: {
+                total: 0,
+                taken: 0,
+                pending: 0,
+                missed: 0,
+                upcoming: 0,
+                completionPercentage: 100
+              }
+            }
+          });
+        }
       }
 
       const relationship = await CaregiverRelationship.findOne({
@@ -36,10 +57,11 @@ export const getTodayDoses = async (req, res, next) => {
     // Auto-generate doses for today if not already generated
     await generateDosesForPatient(targetPatientId);
 
-    // Compute start and end of today in UTC
-    const now = new Date();
-    const startOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0));
-    const endOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999));
+    // Compute start and end of target day (supports ?date=YYYY-MM-DD from client)
+    const targetDateStr = req.query.date || formatDateToUTCString(new Date());
+    const [targetY, targetM, targetD] = targetDateStr.split('-').map(Number);
+    const startOfToday = new Date(Date.UTC(targetY, targetM - 1, targetD, 0, 0, 0, 0));
+    const endOfToday = new Date(Date.UTC(targetY, targetM - 1, targetD, 23, 59, 59, 999));
 
     const doses = await DoseLog.find({
       patientId: targetPatientId,
@@ -81,12 +103,25 @@ export const getDoseHistory = async (req, res, next) => {
     let targetPatientId = req.user._id;
 
     if (req.user.role === 'caregiver') {
-      const { patientId } = req.query;
+      let { patientId } = req.query;
+
       if (!patientId) {
-        return res.status(400).json({
-          success: false,
-          message: 'Caregivers must provide patientId.'
+        const firstRel = await CaregiverRelationship.findOne({
+          caregiverId: req.user._id,
+          status: 'accepted',
+          patientConsentGranted: true
         });
+        if (firstRel) {
+          patientId = firstRel.patientId;
+        } else {
+          return res.status(200).json({
+            success: true,
+            data: {
+              doses: [],
+              pagination: { total: 0, page: 1, limit: 20, totalPages: 0 }
+            }
+          });
+        }
       }
 
       const relationship = await CaregiverRelationship.findOne({
