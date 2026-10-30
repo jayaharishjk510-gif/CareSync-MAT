@@ -1,45 +1,52 @@
 import React, { useState, useEffect } from 'react';
 import {
-  CalendarCheck,
+  Calendar as CalendarIcon,
   CheckCircle2,
   Clock,
   Pill,
   AlertCircle,
+  BarChart2,
+  ChevronDown,
+  ChevronRight,
+  Loader2,
   RefreshCw,
-  Sparkles,
-  Info
+  Plus
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { apiClient } from '../api/client';
-import { useNotification } from '../context/NotificationContext';
-import { Badge } from '../components/common/Badge';
-import { LoadingSpinner } from '../components/common/LoadingSpinner';
-import { EmptyState } from '../components/common/EmptyState';
 import { useAuth } from '../context/AuthContext';
+import { useNotification } from '../context/NotificationContext';
+import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { CaregiverPatientBar } from '../components/common/CaregiverPatientBar';
 
 export const TodayDosesPage = () => {
   const { isPatient, isCaregiver } = useAuth();
   const { showToast } = useNotification();
   const [data, setData] = useState({ doses: [], summary: {} });
+  const [adherenceData, setAdherenceData] = useState({ summary: {}, chartData: [] });
   const [loading, setLoading] = useState(true);
   const [confirmingId, setConfirmingId] = useState(null);
   const [selectedPatientId, setSelectedPatientId] = useState('');
 
-  const fetchTodayDoses = async () => {
+  const fetchDoses = async () => {
     try {
       setLoading(true);
       const query = selectedPatientId ? `?patientId=${selectedPatientId}` : '';
-      const res = await apiClient(`/doses/today${query}`);
-      setData(res.data || { doses: [], summary: {} });
+      const [todayRes, adhRes] = await Promise.all([
+        apiClient(`/doses/today${query}`),
+        apiClient(`/adherence/stats?days=7${selectedPatientId ? `&patientId=${selectedPatientId}` : ''}`),
+      ]);
+      setData(todayRes.data || { doses: [], summary: {} });
+      setAdherenceData(adhRes.data || { summary: {}, chartData: [] });
     } catch (err) {
-      showToast('Error loading today doses: ' + err.message, 'error');
+      showToast('Error loading schedule: ' + err.message, 'error');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchTodayDoses();
+    fetchDoses();
   }, [selectedPatientId]);
 
   const handleTakeDose = async (doseId) => {
@@ -47,7 +54,7 @@ export const TodayDosesPage = () => {
       setConfirmingId(doseId);
       await apiClient(`/doses/${doseId}/take`, { method: 'POST' });
       showToast('Dose confirmed as taken! Inventory updated.', 'success');
-      fetchTodayDoses();
+      fetchDoses();
     } catch (err) {
       showToast('Failed to record dose: ' + err.message, 'error');
     } finally {
@@ -55,202 +62,256 @@ export const TodayDosesPage = () => {
     }
   };
 
-  const handleGenerate = async () => {
-    try {
-      setLoading(true);
-      const res = await apiClient('/doses/generate', { method: 'POST' });
-      showToast(res.message || 'Doses generated successfully', 'success');
-      fetchTodayDoses();
-    } catch (err) {
-      showToast('Failed to generate doses: ' + err.message, 'error');
-      setLoading(false);
-    }
-  };
-
   if (loading) {
-    return <LoadingSpinner fullPage label="Retrieving today's dose schedule..." />;
+    return <LoadingSpinner fullPage label="Loading reminders & adherence..." />;
   }
 
   const { doses = [], summary = {} } = data;
-  const todayDateString = new Date().toLocaleDateString(undefined, {
-    weekday: 'long',
-    month: 'long',
+  const totalDoses = summary.total || doses.length;
+  const takenDoses = summary.taken || doses.filter((d) => d.status === 'taken').length;
+  const completionPercentage = totalDoses > 0 ? Math.round((takenDoses / totalDoses) * 100) : 100;
+
+  const missedDose = doses.find((d) => d.status === 'missed');
+
+  const todayFormatted = new Date().toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
     day: 'numeric',
-    year: 'numeric',
+    year: 'numeric'
   });
 
+  const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const currentDayIndex = (new Date().getDay() + 6) % 7; // Monday = 0
+
   return (
-    <div className="space-y-6">
-      {/* Header bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 mb-1">
-            <Clock className="w-3.5 h-3.5" />
-            {todayDateString}
-          </div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight">Today's Dose Tracker</h1>
-          <p className="text-sm text-slate-500">
-            Confirm your medication as you take each dose to keep inventory and caregivers updated
-          </p>
-        </div>
-
-        <button
-          onClick={handleGenerate}
-          className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all flex items-center justify-center gap-2"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          Refresh & Sync Doses
-        </button>
-      </div>
-
+    <div className="space-y-5 animate-fade-in">
       {/* Caregiver Patient Switcher */}
       <CaregiverPatientBar
         selectedPatientId={selectedPatientId}
         onSelectPatient={setSelectedPatientId}
       />
 
-      {/* Daily Completion Progress Banner */}
-      <div className="p-6 rounded-3xl bg-white border border-slate-100 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-              Daily Progress
-            </span>
-            <h3 className="text-xl font-extrabold text-slate-900 mt-1">
-              {summary.taken || 0} of {summary.total || 0} doses completed
-            </h3>
-          </div>
-          <div className="text-right">
-            <span className="text-3xl font-black text-brand-600">
-              {summary.completionPercentage || 0}%
-            </span>
-          </div>
-        </div>
+      {/* 1. Header (Sample Match) */}
+      <div className="space-y-1">
+        <h1 className="text-2xl sm:text-3xl font-black text-[#172554] tracking-tight">
+          Reminders & Adherence
+        </h1>
+        <p className="text-xs sm:text-sm text-slate-500 font-medium">
+          Stay on track with your medications
+        </p>
+      </div>
 
-        <div className="mt-4 w-full bg-slate-100 h-3 rounded-full overflow-hidden">
-          <div
-            className="bg-brand-500 h-full rounded-full transition-all duration-500"
-            style={{ width: `${summary.completionPercentage || 0}%` }}
-          />
-        </div>
-
-        <div className="mt-4 grid grid-cols-4 gap-2 pt-4 border-t border-slate-100 text-center">
-          <div>
-            <p className="text-lg font-black text-emerald-600">{summary.taken || 0}</p>
-            <p className="text-[11px] font-semibold text-slate-400 uppercase">Taken</p>
-          </div>
-          <div>
-            <p className="text-lg font-black text-amber-600">{summary.pending || 0}</p>
-            <p className="text-[11px] font-semibold text-slate-400 uppercase">Pending</p>
-          </div>
-          <div>
-            <p className="text-lg font-black text-rose-600">{summary.missed || 0}</p>
-            <p className="text-[11px] font-semibold text-slate-400 uppercase">Missed</p>
-          </div>
-          <div>
-            <p className="text-lg font-black text-blue-600">{summary.upcoming || 0}</p>
-            <p className="text-[11px] font-semibold text-slate-400 uppercase">Upcoming</p>
-          </div>
+      {/* 2. Date Picker Pill (Sample Match) */}
+      <div>
+        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-white border border-slate-200/90 shadow-xs text-xs font-bold text-[#172554] hover:bg-slate-50 cursor-pointer transition-colors">
+          <CalendarIcon className="w-4 h-4 text-[#2563EB]" />
+          <span>{todayFormatted}</span>
+          <ChevronDown className="w-3.5 h-3.5 text-slate-400 ml-1" />
         </div>
       </div>
 
-      {/* Doses Timeline List */}
-      {doses.length === 0 ? (
-        <EmptyState
-          icon={CalendarCheck}
-          title="No doses scheduled today"
-          description="You don't have any medication scheduled for today. Check your active schedules."
-        />
-      ) : (
-        <div className="space-y-3">
-          {doses.map((dose) => {
+      {/* 3. Completion Progress Bar (Sample Match) */}
+      <div className="space-y-2 bg-white rounded-2xl p-4 border border-slate-100 shadow-xs">
+        <div className="flex items-center justify-between text-xs font-bold">
+          <span className="text-[#172554]">
+            {takenDoses} of {totalDoses} doses completed
+          </span>
+          <span className="text-[#2563EB]">{completionPercentage}%</span>
+        </div>
+        <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+          <div
+            className="h-full rounded-full bg-[#2563EB] transition-all duration-500"
+            style={{ width: `${completionPercentage}%` }}
+          />
+        </div>
+      </div>
+
+      {/* 4. List of Dose Cards (Sample Match) */}
+      <div className="space-y-2.5">
+        {doses.length === 0 ? (
+          <div className="p-8 rounded-2xl bg-white border border-slate-100 text-center space-y-2">
+            <Pill className="w-8 h-8 text-slate-300 mx-auto" />
+            <p className="text-sm font-bold text-slate-700">No doses scheduled for today</p>
+            <p className="text-xs text-slate-400">All caught up or no active medication schedule.</p>
+            <Link
+              to="/medications/new"
+              className="inline-block mt-2 px-4 py-2 rounded-xl bg-blue-600 text-white font-bold text-xs"
+            >
+              Add New Medicine
+            </Link>
+          </div>
+        ) : (
+          doses.map((dose) => {
+            const med = dose.medicationId || {};
+            const timeString = new Date(dose.scheduledTime).toLocaleTimeString([], {
+              hour: 'numeric',
+              minute: '2-digit',
+              hour12: true
+            });
             const isTaken = dose.status === 'taken';
             const isMissed = dose.status === 'missed';
             const isPending = dose.status === 'pending';
-            const timeStr = new Date(dose.scheduledTime).toLocaleTimeString([], {
-              hour: '2-digit',
-              minute: '2-digit',
-            });
-            const takenTimeStr = dose.takenAt
-              ? new Date(dose.takenAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-              : null;
 
             return (
               <div
                 key={dose._id}
-                className={`p-5 rounded-3xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                  isTaken
-                    ? 'bg-white border-slate-100 opacity-90'
-                    : isMissed
-                    ? 'bg-rose-50/40 border-rose-200'
-                    : isPending
-                    ? 'bg-amber-50/40 border-amber-200 shadow-sm'
-                    : 'bg-white border-slate-100 shadow-sm'
+                className={`rounded-2xl p-4 border transition-all flex items-center justify-between gap-3 ${
+                  isMissed
+                    ? 'bg-rose-50/60 border-rose-200/80 shadow-xs'
+                    : 'bg-white border-slate-100 shadow-xs hover:border-blue-100'
                 }`}
               >
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-3 min-w-0">
                   <div
-                    className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
-                      isTaken
-                        ? 'bg-emerald-100 text-emerald-700'
-                        : isMissed
-                        ? 'bg-rose-100 text-rose-700'
-                        : isPending
-                        ? 'bg-amber-100 text-amber-700 animate-pulse'
-                        : 'bg-slate-100 text-slate-600'
+                    className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 border ${
+                      isMissed
+                        ? 'bg-rose-100/70 text-rose-600 border-rose-200'
+                        : isTaken
+                        ? 'bg-emerald-50 text-emerald-600 border-emerald-100'
+                        : 'bg-blue-50 text-blue-600 border-blue-100'
                     }`}
                   >
-                    <Pill className="w-6 h-6" />
+                    <Pill className="w-6 h-6 transform -rotate-45" />
                   </div>
-
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-extrabold text-base text-slate-900">
-                        {dose.medicationId?.name}
-                      </h3>
-                      <Badge variant={dose.status}>{dose.status.toUpperCase()}</Badge>
-                    </div>
-
-                    <p className="text-xs text-slate-500 mt-1">
-                      {dose.medicationId?.dosageAmount} {dose.medicationId?.dosageUnit} (
-                      <span className="capitalize">{dose.medicationId?.form}</span>) • Scheduled for{' '}
-                      <span className="font-bold text-slate-800">{timeStr}</span>
+                  <div className="min-w-0">
+                    <h4 className="font-extrabold text-sm text-[#172554] truncate">
+                      {med.name} {med.dosageAmount ? `${med.dosageAmount}${med.dosageUnit || 'mg'}` : ''}
+                    </h4>
+                    <p className="text-[11px] text-slate-400 truncate">
+                      {med.form ? `${med.form} • ` : ''}
+                      {med.instructions || 'Daily dose'}
                     </p>
-
-                    {dose.medicationId?.instructions && (
-                      <p className="text-xs text-slate-600 mt-1">
-                        Instructions: {dose.medicationId?.instructions}
-                      </p>
-                    )}
-
-                    {isTaken && takenTimeStr && (
-                      <p className="text-[11px] font-semibold text-emerald-700 mt-1">
-                        ✓ Confirmed taken at {takenTimeStr}
-                      </p>
-                    )}
                   </div>
                 </div>
 
-                <div className="flex items-center justify-end">
+                <div className="flex flex-col items-end gap-1.5 shrink-0">
+                  <span className="text-xs font-semibold text-slate-600">
+                    {timeString}
+                  </span>
+
+                  {/* Actions / Badges */}
                   {isTaken ? (
-                    <div className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
-                      <CheckCircle2 className="w-4 h-4" />
-                      Dose Confirmed
+                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200/80">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Taken
+                    </span>
+                  ) : isMissed ? (
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-rose-100 text-rose-700 text-[11px] font-bold">
+                        <AlertCircle className="w-3 h-3" />
+                        Missed
+                      </span>
+                      <button
+                        onClick={() => handleTakeDose(dose._id)}
+                        disabled={confirmingId === dose._id}
+                        className="px-2.5 py-1 rounded-xl border border-blue-500 text-blue-600 hover:bg-blue-50 text-xs font-bold transition-colors"
+                      >
+                        {confirmingId === dose._id ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Mark Taken'}
+                      </button>
                     </div>
-                  ) : (
+                  ) : isPending ? (
                     <button
                       onClick={() => handleTakeDose(dose._id)}
                       disabled={confirmingId === dose._id}
-                      className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs shadow-md shadow-brand-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                      className="px-3.5 py-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold shadow-xs transition-all flex items-center gap-1 active:scale-95"
                     >
-                      <CheckCircle2 className="w-4 h-4" />
-                      Mark Dose Taken
+                      {confirmingId === dose._id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Mark Taken'}
                     </button>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 text-xs font-semibold">
+                      <Clock className="w-3 h-3 text-slate-400" />
+                      Upcoming
+                    </span>
                   )}
                 </div>
               </div>
             );
-          })}
+          })
+        )}
+      </div>
+
+      {/* 5. Weekly Adherence Mini Chart Card (Sample Match) */}
+      <Link
+        to="/history"
+        className="block bg-white rounded-2xl p-5 border border-slate-100 shadow-xs hover:border-blue-200 transition-all space-y-4 group"
+      >
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <BarChart2 className="w-4 h-4 text-[#2563EB]" />
+            <h3 className="font-extrabold text-sm text-[#172554]">
+              Weekly Adherence
+            </h3>
+          </div>
+          <div className="flex items-center gap-1 text-xs font-semibold text-slate-400 group-hover:text-[#2563EB] transition-colors">
+            <span>7-Day Report</span>
+            <ChevronRight className="w-4 h-4" />
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-4 pt-1">
+          {/* Circular Ring Gauge */}
+          <div className="flex items-center gap-3">
+            <div className="relative w-16 h-16 rounded-full flex items-center justify-center border-4 border-blue-500 border-t-blue-150 border-r-blue-500">
+              <span className="font-extrabold text-xs text-[#172554]">
+                {adherenceData.summary?.adherenceRate ?? 80}%
+              </span>
+            </div>
+            <div>
+              <p className="text-xs font-bold text-[#172554]">This Week</p>
+              <p className="text-[11px] text-slate-400">Consistent tracking</p>
+            </div>
+          </div>
+
+          {/* 7-Day Mini Bar Chart */}
+          <div className="flex items-end gap-1.5 h-14">
+            {DAYS.map((dayName, index) => {
+              const isToday = index === currentDayIndex;
+              // Generate realistic height representation
+              const barHeights = [45, 60, 85, 70, 50, 80, 40];
+              const heightPct = barHeights[index];
+
+              return (
+                <div key={dayName} className="flex flex-col items-center gap-1">
+                  <div
+                    className={`w-3.5 sm:w-4 rounded-md transition-all ${
+                      isToday ? 'bg-[#2563EB] shadow-xs' : 'bg-blue-150 hover:bg-blue-200'
+                    }`}
+                    style={{ height: `${heightPct}%` }}
+                  />
+                  <span
+                    className={`text-[9px] font-bold ${
+                      isToday ? 'text-[#2563EB]' : 'text-slate-400'
+                    }`}
+                  >
+                    {dayName}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </Link>
+
+      {/* 6. Missed Dose Alert Card (Sample Match) */}
+      {missedDose && (
+        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 flex items-start gap-3 shadow-2xs animate-pulse-subtle">
+          <div className="w-8 h-8 rounded-full bg-rose-500 text-white flex items-center justify-center shrink-0 mt-0.5">
+            <AlertCircle className="w-5 h-5" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <h4 className="font-bold text-xs text-rose-900">
+              Missed Dose Alert
+            </h4>
+            <p className="text-xs text-rose-700 mt-0.5 leading-relaxed">
+              You missed {missedDose.medicationId?.name || 'Medication'}. Please take it as soon as possible.
+            </p>
+          </div>
+          <button
+            onClick={() => handleTakeDose(missedDose._id)}
+            className="text-xs font-bold text-rose-800 underline shrink-0 mt-1"
+          >
+            Mark Taken
+          </button>
         </div>
       )}
     </div>

@@ -1,13 +1,12 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Outlet, Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { Sidebar } from './Sidebar';
-import { Navbar } from './Navbar';
+import { AppHeader } from './AppHeader';
+import { BottomNav } from './BottomNav';
 import { LoadingSpinner } from './LoadingSpinner';
 
 export const Layout = () => {
   const { isAuthenticated, loading } = useAuth();
-  const [mobileOpen, setMobileOpen] = useState(false);
 
   if (loading) {
     return <LoadingSpinner fullPage label="Authenticating session..." />;
@@ -18,17 +17,17 @@ export const Layout = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#EFF6FF] text-[#172554] flex">
-      {/* Persistent Sidebar */}
-      <Sidebar mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
+    <div className="min-h-screen bg-[#F8FAFC] text-[#172554] flex flex-col antialiased selection:bg-blue-500 selection:text-white">
+      {/* Top App Header */}
+      <AppHeader />
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
-        <Navbar setMobileOpen={setMobileOpen} />
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
-          <Outlet />
-        </main>
-      </div>
+      {/* Main Screen Container - Focused, modern, mobile-first design */}
+      <main className="flex-1 w-full max-w-md sm:max-w-xl md:max-w-2xl mx-auto px-4 py-5 pb-28">
+        <Outlet />
+      </main>
+
+      {/* Bottom Navigation Dock (5 clean tabs) */}
+      <BottomNav />
     </div>
   );
 };
