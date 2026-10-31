@@ -16,6 +16,7 @@ import { useNotification } from '../context/NotificationContext';
 import { Badge } from '../components/common/Badge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { EmptyState } from '../components/common/EmptyState';
+import { formatDisplayDate } from '../utils/dateUtils';
 
 export const NotificationHistoryPage = () => {
   const { showToast } = useNotification();
@@ -102,11 +103,10 @@ export const NotificationHistoryPage = () => {
             setUnreadOnly(false);
             setPage(1);
           }}
-          className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-            !unreadOnly
+          className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${!unreadOnly
               ? 'bg-brand-600 text-white shadow-sm'
               : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'
-          }`}
+            }`}
         >
           All Notifications
         </button>
@@ -115,11 +115,10 @@ export const NotificationHistoryPage = () => {
             setUnreadOnly(true);
             setPage(1);
           }}
-          className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-            unreadOnly
+          className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${unreadOnly
               ? 'bg-brand-600 text-white shadow-sm'
               : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'
-          }`}
+            }`}
         >
           Unread Only {unreadCount > 0 && `(${unreadCount})`}
         </button>
@@ -143,23 +142,21 @@ export const NotificationHistoryPage = () => {
             return (
               <div
                 key={item._id || item.id}
-                className={`p-4 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                  isUnread
+                className={`p-4 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${isUnread
                     ? 'bg-blue-50/50 border-blue-200'
                     : 'bg-white border-slate-100 hover:bg-slate-50/50'
-                }`}
+                  }`}
               >
                 <div className="flex items-start sm:items-center gap-3.5">
                   <div
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5 sm:mt-0 ${
-                      isMissed
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5 sm:mt-0 ${isMissed
                         ? 'bg-rose-100 text-rose-700'
                         : isStock
-                        ? 'bg-amber-100 text-amber-700'
-                        : isInv
-                        ? 'bg-blue-100 text-[#2563EB]'
-                        : 'bg-emerald-100 text-emerald-700'
-                    }`}
+                          ? 'bg-amber-100 text-amber-700'
+                          : isInv
+                            ? 'bg-blue-100 text-[#2563EB]'
+                            : 'bg-emerald-100 text-emerald-700'
+                      }`}
                   >
                     {isMissed ? (
                       <AlertCircle className="w-5 h-5" />
@@ -197,7 +194,7 @@ export const NotificationHistoryPage = () => {
                     </p>
 
                     <div className="mt-1 text-xs text-slate-400 flex items-center gap-2">
-                      <span>{new Date(timestamp).toLocaleDateString()}</span>
+                      <span>{formatDisplayDate(timestamp)}</span>
                       <span>•</span>
                       <span>
                         {new Date(timestamp).toLocaleTimeString([], {

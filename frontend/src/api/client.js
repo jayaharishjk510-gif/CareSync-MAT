@@ -18,6 +18,8 @@ import {
   addRefill,
   getRefillHistory,
   inviteCaregiver,
+  generateQrInvite,
+  scanAndLinkCaregiver,
   getCaregiverInvitations,
   respondToInvitation,
   getLinkedPatients,
@@ -27,17 +29,10 @@ import {
   getNotifications,
   markNotificationRead,
   markAllNotificationsRead,
-  seedFirestoreDemoData
+  submitDataDeletionRequest
 } from '../services/firestoreService';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../config/firebase';
-
-// Automatically seed demo data on first load if needed
-if (typeof window !== 'undefined') {
-  seedFirestoreDemoData().catch((err) => {
-    console.warn('[Firestore Seeder Note]:', err.message);
-  });
-}
 
 const getCurrentUser = () => {
   try {
@@ -52,7 +47,7 @@ const getCurrentUser = () => {
 // IN-MEMORY CLIENT CACHE (Fast Mobile Navigation)
 // ==========================================
 const apiCache = new Map();
-const CACHE_TTL_MS = 20000; // 20 seconds cache for instant tab switching
+const CACHE_TTL_MS = 20000;
 
 export const clearApiCache = (filterPrefix = '') => {
   if (!filterPrefix) {
@@ -66,13 +61,6 @@ export const clearApiCache = (filterPrefix = '') => {
   }
 };
 
-/**
- * Universal Client: Maps all CareSync operations directly to Firebase Cloud Firestore.
- * Features:
- * - Intelligent client caching with TTL for instant mobile page navigation (<20ms).
- * - Automatic cache invalidation on mutations (dose taken, medication updated, refills).
- * - Multi-method route aliases (PATCH/PUT/POST) for resilient syncing.
- */
 export const apiClient = async (endpoint, options = {}) => {
   const method = (options.method || 'GET').toUpperCase();
   const rawBody = options.body ? (typeof options.body === 'string' ? JSON.parse(options.body) : options.body) : {};
@@ -243,13 +231,22 @@ export const apiClient = async (endpoint, options = {}) => {
     }
 
     // ------------------------------------------
-    // 6. CAREGIVERS & CONSENT
+    // 6. CAREGIVERS & CONSENT & QR CODE LINKING
     // ------------------------------------------
     else if (pathname === '/caregivers/invite' && method === 'POST') {
       if (!currentUser) throw new Error('Unauthenticated');
       const res = await inviteCaregiver(currentUser, rawBody.email);
       clearApiCache('GET_/caregivers');
       result = { success: true, message: `Invitation sent to ${rawBody.email}`, data: res };
+    } else if (pathname === '/caregivers/qr-invite' && method === 'POST') {
+      if (!currentUser) throw new Error('Unauthenticated');
+      const res = await generateQrInvite(currentUser, rawBody.expiresInMinutes || 15);
+      result = { success: true, data: res };
+    } else if (pathname === '/caregivers/qr-link' && method === 'POST') {
+      if (!currentUser) throw new Error('Unauthenticated');
+      const res = await scanAndLinkCaregiver(currentUser, rawBody.qrPayload);
+      clearApiCache('GET_/caregivers');
+      result = { success: true, message: 'Successfully connected with patient via QR code!', data: res };
     } else if (pathname === '/caregivers/invitations' && method === 'GET') {
       if (!currentUser) return { success: true, data: [] };
       const res = await getCaregiverInvitations(currentUser.email, currentUser._id || currentUser.uid);
@@ -280,7 +277,7 @@ export const apiClient = async (endpoint, options = {}) => {
     }
 
     // ------------------------------------------
-    // 7. NOTIFICATIONS (Support array & object format)
+    // 7. NOTIFICATIONS
     // ------------------------------------------
     else if (pathname === '/notifications' && method === 'GET') {
       if (!currentUser) return { success: true, data: { notifications: [], unreadCount: 0 } };
@@ -291,11 +288,9 @@ export const apiClient = async (endpoint, options = {}) => {
         data: {
           notifications: list,
           unreadCount,
-          // Support direct array access for consumers expecting array
           ...list
         }
       };
-      // Polyfill array methods on data so Array.isArray(res.data) or res.data.notifications both work
       Object.assign(result.data, list);
     } else if (pathname.startsWith('/notifications/') && pathname.endsWith('/read') && (method === 'PUT' || method === 'PATCH')) {
       const notifId = pathname.split('/')[2];
@@ -309,13 +304,28 @@ export const apiClient = async (endpoint, options = {}) => {
       result = { success: true, message: 'All marked read' };
     }
 
+    // ------------------------------------------
+    // 8. LEGAL & DATA DELETION
+    // ------------------------------------------
+    else if (pathname === '/data-deletion' && method === 'POST') {
+      const res = await submitDataDeletionRequest({
+        email: rawBody.email,
+        reason: rawBody.reason,
+        userId: currentUser?._id || currentUser?.uid
+      });
+      result = {
+        success: true,
+        message: 'Your data deletion request has been submitted successfully.',
+        data: res
+      };
+    }
+
     // Default fallback
     if (!result) {
       console.warn(`[Firestore API] Unhandled route: ${method} ${pathname}`);
       result = { success: true, data: {} };
     }
 
-    // Save to cache for GET
     if (method === 'GET') {
       apiCache.set(cacheKey, { timestamp: Date.now(), data: result });
     }

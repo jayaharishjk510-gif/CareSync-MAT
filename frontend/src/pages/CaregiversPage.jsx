@@ -17,7 +17,8 @@ import {
   Trash2,
   Save,
   Clock,
-  Package
+  Package,
+  QrCode
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { apiClient } from '../api/client';
@@ -240,17 +241,26 @@ export const CaregiversPage = () => {
       <div className="space-y-3">
         <div className="flex items-center justify-between px-1">
           <h3 className="text-base font-extrabold text-[#172554] tracking-tight">
-            My Caregivers ({caregivers.length})
+            {isPatient ? `My Caregivers (${caregivers.length})` : `Linked Patients (${caregivers.length})`}
           </h3>
-          {isPatient && (
-            <button
-              onClick={() => setInviteModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#2563EB] text-xs font-bold transition-colors"
+          <div className="flex items-center gap-2">
+            <Link
+              to="/linked-accounts"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors shadow-2xs"
             >
-              <Plus className="w-3.5 h-3.5" />
-              Add Caregiver
-            </button>
-          )}
+              <QrCode className="w-3.5 h-3.5" />
+              {isPatient ? 'QR Code' : 'Scan QR'}
+            </Link>
+            {isPatient && (
+              <button
+                onClick={() => setInviteModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#2563EB] text-xs font-bold transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Invite
+              </button>
+            )}
+          </div>
         </div>
 
         {caregivers.length === 0 ? (

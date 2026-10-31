@@ -22,6 +22,10 @@ const CaregiversPage = lazy(() => import('./pages/CaregiversPage').then(m => ({ 
 const CaregiverDashboard = lazy(() => import('./pages/CaregiverDashboard').then(m => ({ default: m.CaregiverDashboard })));
 const NotificationHistoryPage = lazy(() => import('./pages/NotificationHistoryPage').then(m => ({ default: m.NotificationHistoryPage })));
 const ProfileSettingsPage = lazy(() => import('./pages/ProfileSettingsPage').then(m => ({ default: m.ProfileSettingsPage })));
+const TermsPage = lazy(() => import('./pages/TermsPage').then(m => ({ default: m.TermsPage })));
+const PrivacyPolicyPage = lazy(() => import('./pages/PrivacyPolicyPage').then(m => ({ default: m.PrivacyPolicyPage })));
+const DataDeletionPage = lazy(() => import('./pages/DataDeletionPage').then(m => ({ default: m.DataDeletionPage })));
+const LinkedAccountsPage = lazy(() => import('./pages/LinkedAccountsPage').then(m => ({ default: m.LinkedAccountsPage })));
 
 // Prefetch core chunks on idle so tab changes are instant
 const prefetchCorePages = () => {
@@ -59,6 +63,9 @@ export const App = () => {
                 <Route path="/" element={<LandingPage />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterPage />} />
+                <Route path="/terms" element={<div className="min-h-screen bg-[#EFF6FF]/40 p-4 sm:p-6"><TermsPage /></div>} />
+                <Route path="/privacy" element={<div className="min-h-screen bg-[#EFF6FF]/40 p-4 sm:p-6"><PrivacyPolicyPage /></div>} />
+                <Route path="/data-deletion" element={<div className="min-h-screen bg-[#EFF6FF]/40 p-4 sm:p-6"><DataDeletionPage /></div>} />
 
                 {/* Protected routes within persistent Layout */}
                 <Route element={<Layout />}>
@@ -79,8 +86,9 @@ export const App = () => {
                   {/* Stock inventory */}
                   <Route path="/stock" element={<StockManagementPage />} />
 
-                  {/* Caregiver network & consent */}
+                  {/* Caregiver network, QR sync & consent */}
                   <Route path="/caregivers" element={<CaregiversPage />} />
+                  <Route path="/linked-accounts" element={<LinkedAccountsPage />} />
 
                   {/* Audit logs & profile */}
                   <Route path="/notifications" element={<NotificationHistoryPage />} />

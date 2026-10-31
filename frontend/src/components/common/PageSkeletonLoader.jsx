@@ -48,3 +48,4 @@ export const PageSkeletonLoader = () => {
 };
 
 export default PageSkeletonLoader;
+

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Users,
   CalendarCheck,
@@ -10,7 +11,8 @@ import {
   Pill,
   Lock,
   ArrowRight,
-  ShieldCheck
+  ShieldCheck,
+  QrCode
 } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { useNotification } from '../context/NotificationContext';
@@ -92,11 +94,22 @@ export const CaregiverDashboard = () => {
 
   if (patients.length === 0) {
     return (
-      <EmptyState
-        icon={Users}
-        title="No linked patients yet"
-        description="Ask family members to invite you as a caregiver using your account email address. Once they invite you, accept the invitation to monitor their schedule."
-      />
+      <div className="space-y-5">
+        <EmptyState
+          icon={Users}
+          title="No linked patients yet"
+          description="Scan a patient's QR code or ask family members to invite you as a caregiver using your account email address."
+        />
+        <div className="flex justify-center">
+          <Link
+            to="/linked-accounts"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-colors"
+          >
+            <QrCode className="w-4 h-4" />
+            Scan Patient QR Code
+          </Link>
+        </div>
+      </div>
     );
   }
 
@@ -117,7 +130,7 @@ export const CaregiverDashboard = () => {
           </div>
         </div>
 
-        <div className="flex gap-2 overflow-x-auto">
+        <div className="flex items-center gap-2 overflow-x-auto">
           {patients.map((p) => {
             const active = p.patientId?._id === selectedPatientId;
             return (
@@ -126,7 +139,7 @@ export const CaregiverDashboard = () => {
                 onClick={() => setSelectedPatientId(p.patientId?._id)}
                 className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
                   active
-                    ? 'bg-brand-600 text-white shadow-sm'
+                    ? 'bg-blue-600 text-white shadow-sm'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
@@ -134,6 +147,13 @@ export const CaregiverDashboard = () => {
               </button>
             );
           })}
+          <Link
+            to="/linked-accounts"
+            className="px-3 py-2 rounded-xl text-xs font-bold bg-blue-50 text-[#2563EB] hover:bg-blue-100 flex items-center gap-1.5 whitespace-nowrap transition-colors"
+          >
+            <QrCode className="w-3.5 h-3.5" />
+            Manage Links
+          </Link>
         </div>
       </div>
 

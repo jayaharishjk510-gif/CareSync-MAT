@@ -56,16 +56,9 @@ export const AuthProvider = ({ children }) => {
           setToken(idToken);
           setUser(resolvedUser);
         } else {
-          // If no firebaseUser, check if synthetic demo session is active in localStorage
-          const localUser = localStorage.getItem('caresync_user');
-          const localToken = localStorage.getItem('caresync_token');
-          if (localUser && localToken && localToken.startsWith('fb_demo_')) {
-            setUser(JSON.parse(localUser));
-            setToken(localToken);
-          } else {
-            setUser(null);
-            setToken(null);
-          }
+          // Unauthenticated or signed out
+          setUser(null);
+          setToken(null);
         }
       } catch (err) {
         console.warn('[AuthContext] Session restore note:', err.message);

@@ -74,50 +74,9 @@ export const loginUser = async (email, password) => {
     throw new Error('Please provide an email address.');
   }
 
-  // 1. Instant handling for synthetic demo patient
-  if (normalizedEmail === 'demo.patient@caresync.com') {
-    const pDoc = await getDoc(doc(db, 'users', 'demo_patient'));
-    if (pDoc.exists()) {
-      return { _id: 'demo_patient', uid: 'demo_patient', ...pDoc.data() };
-    }
-    const demoPatient = {
-      _id: 'demo_patient',
-      uid: 'demo_patient',
-      name: 'Alice Patient',
-      email: 'demo.patient@caresync.com',
-      role: 'patient',
-      phone: '+15551234567',
-      timeZone: 'UTC',
-      dateOfBirth: '1985-06-15',
-      createdAt: new Date().toISOString()
-    };
-    await setDoc(doc(db, 'users', 'demo_patient'), demoPatient);
-    return demoPatient;
-  }
-
-  // 2. Instant handling for synthetic demo caregiver
-  if (normalizedEmail === 'demo.caregiver@caresync.com') {
-    const cgDoc = await getDoc(doc(db, 'users', 'demo_caregiver'));
-    if (cgDoc.exists()) {
-      return { _id: 'demo_caregiver', uid: 'demo_caregiver', ...cgDoc.data() };
-    }
-    const demoCaregiver = {
-      _id: 'demo_caregiver',
-      uid: 'demo_caregiver',
-      name: 'Bob Caregiver',
-      email: 'demo.caregiver@caresync.com',
-      role: 'caregiver',
-      phone: '+15559876543',
-      timeZone: 'UTC',
-      createdAt: new Date().toISOString()
-    };
-    await setDoc(doc(db, 'users', 'demo_caregiver'), demoCaregiver);
-    return demoCaregiver;
-  }
-
   let uid = null;
 
-  // 3. Try Firebase Auth
+  // Try Firebase Auth
   try {
     const cred = await signInWithEmailAndPassword(auth, normalizedEmail, password);
     uid = cred.user.uid;
@@ -129,18 +88,7 @@ export const loginUser = async (email, password) => {
       const u = snap.docs[0].data();
       uid = u._id || u.uid || snap.docs[0].id;
     } else {
-      // Auto-register convenience: If user doesn't exist yet, auto-create profile
-      const newUid = 'usr_' + Math.random().toString(36).substring(2, 9);
-      const newUser = {
-        _id: newUid,
-        uid: newUid,
-        name: normalizedEmail.split('@')[0],
-        email: normalizedEmail,
-        role: normalizedEmail.includes('caregiver') ? 'caregiver' : 'patient',
-        createdAt: new Date().toISOString()
-      };
-      await setDoc(doc(db, 'users', newUid), newUser);
-      return newUser;
+      throw new Error(err.message || 'Invalid email or password.');
     }
   }
 
@@ -154,7 +102,7 @@ export const loginUser = async (email, password) => {
     uid,
     name: normalizedEmail.split('@')[0],
     email: normalizedEmail,
-    role: normalizedEmail.includes('caregiver') ? 'caregiver' : 'patient',
+    role: 'patient',
     createdAt: new Date().toISOString()
   };
   await setDoc(doc(db, 'users', uid), fallbackUser);
@@ -261,7 +209,7 @@ export const updateMedication = async (medId, updates) => {
   const existingMed = medSnap.data();
 
   const cleanUpdates = { ...updates, updatedAt: new Date().toISOString() };
-  delete cleanUpdates.schedule; // keep schedule in schedules collection
+  delete cleanUpdates.schedule;
   await updateDoc(ref, cleanUpdates);
 
   // If schedule updates were passed, update the associated schedule document
@@ -296,7 +244,6 @@ export const updateMedication = async (medId, updates) => {
       });
     }
 
-    // Force regenerate doses with new schedule
     if (existingMed.patientId) {
       await generateDosesForPatient(existingMed.patientId, true);
     }
@@ -323,7 +270,6 @@ export const deleteMedication = async (medId) => {
     }
   }
 
-  // Regenerate doses to remove future doses of deactivated medication
   if (med.patientId) {
     await generateDosesForPatient(med.patientId, true);
   }
@@ -375,10 +321,9 @@ export const createSchedule = async (patientId, schedData) => {
 };
 
 // ==========================================
-// 3. DOSE ADHERENCE & DOSE LOGS (High Performance)
+// 3. DOSE ADHERENCE & DOSE LOGS
 // ==========================================
 
-// In-memory cache of last generation timestamp to eliminate blocking repetitive generation
 const lastGeneratedTimestamps = new Map();
 
 export const generateDosesForPatient = async (patientId, force = false) => {
@@ -389,7 +334,6 @@ export const generateDosesForPatient = async (patientId, force = false) => {
   const lastRun = lastGeneratedTimestamps.get(cacheKey);
   const nowEpoch = Date.now();
 
-  // If already generated within the last 5 minutes and not forced, skip heavy round trips
   if (!force && lastRun && (nowEpoch - lastRun < 5 * 60 * 1000)) {
     return { generated: 0, cached: true };
   }
@@ -408,7 +352,6 @@ export const generateDosesForPatient = async (patientId, force = false) => {
   });
   if (!schedules.length) return { generated: 0 };
 
-  // Fetch all existing doseLogs for this patient once to avoid N individual getDoc calls!
   const doseSnap = await getDocs(collection(db, 'doseLogs'));
   const existingDoseMap = new Map();
   doseSnap.forEach((d) => {
@@ -418,7 +361,6 @@ export const generateDosesForPatient = async (patientId, force = false) => {
     }
   });
 
-  // Generate for yesterday, today, and tomorrow
   const daysOffset = [-1, 0, 1];
   const now = new Date();
   let count = 0;
@@ -466,7 +408,6 @@ export const generateDosesForPatient = async (patientId, force = false) => {
           writePromises.push(setDoc(doc(db, 'doseLogs', doseDocId), doseData));
           count++;
         } else if (existing.status !== 'taken') {
-          // Update status if grace period expired
           const shouldBeStatus = now.getTime() > dueEpoch + graceMs ? 'missed' : now.getTime() >= dueEpoch ? 'pending' : 'upcoming';
           if (existing.status !== shouldBeStatus) {
             existing.status = shouldBeStatus;
@@ -549,7 +490,7 @@ export const takeDose = async (doseId) => {
 
   const dose = doseSnap.data();
   if (dose.status === 'taken') {
-    return dose; // idempotent
+    return dose;
   }
 
   const now = new Date().toISOString();
@@ -561,7 +502,6 @@ export const takeDose = async (doseId) => {
   // Deduct stock from medication
   const medRef = doc(db, 'medications', dose.medicationId);
   const medSnap = await getDoc(medRef);
-  let updatedMed = null;
 
   if (medSnap.exists()) {
     const med = medSnap.data();
@@ -575,11 +515,7 @@ export const takeDose = async (doseId) => {
       'stock.lastStockUpdate': now
     });
 
-    updatedMed = { ...med, stock: { ...med.stock, currentQuantity: newQty } };
-
-    // Check if low stock threshold reached -> notify patient and caregivers
     if (newQty <= threshold) {
-      // 1. Notify patient
       await sendNotification({
         recipientId: dose.patientId,
         patientId: dose.patientId,
@@ -588,7 +524,6 @@ export const takeDose = async (doseId) => {
         message: `Low Stock Alert: ${med.name} has only ${newQty} remaining (threshold: ${threshold}). Please request a refill.`
       });
 
-      // 2. Notify linked caregivers with low-stock alert permission
       const caregivers = await getLinkedCaregivers(dose.patientId);
       for (const cg of caregivers) {
         if (cg.permissions?.receiveLowStockAlerts && cg.caregiverId?._id) {
@@ -603,7 +538,6 @@ export const takeDose = async (doseId) => {
       }
     }
 
-    // Notify caregivers that dose was taken
     const caregivers = await getLinkedCaregivers(dose.patientId);
     for (const cg of caregivers) {
       if (cg.permissions?.viewAdherence && cg.caregiverId?._id) {
@@ -664,7 +598,6 @@ export const getAdherenceStats = async (patientId, days = 7) => {
   const pendingDoses = doses.filter((d) => d.status === 'pending').length;
   const adherenceRate = totalDoses > 0 ? Math.round((takenDoses / totalDoses) * 100) : 100;
 
-  // Chart data grouped by day for the requested range
   const dayMap = {};
   for (let i = days - 1; i >= 0; i--) {
     const d = new Date();
@@ -771,7 +704,7 @@ export const getRefillHistory = async (patientId) => {
 };
 
 // ==========================================
-// 5. CAREGIVER COORDINATION
+// 5. CAREGIVER COORDINATION & QR CODE LINKING
 // ==========================================
 
 export const inviteCaregiver = async (patientUser, invitedEmail) => {
@@ -780,7 +713,6 @@ export const inviteCaregiver = async (patientUser, invitedEmail) => {
     throw new Error('You cannot invite yourself as a caregiver.');
   }
 
-  // Check if caregiver user exists in Firestore
   const userQ = query(collection(db, 'users'), where('email', '==', normalizedEmail));
   const userSnap = await getDocs(userQ);
   const caregiverUser = !userSnap.empty ? userSnap.docs[0].data() : null;
@@ -805,7 +737,6 @@ export const inviteCaregiver = async (patientUser, invitedEmail) => {
 
   await setDoc(relRef, relationship);
 
-  // Send in-app notification to caregiver if already registered
   if (caregiverUser) {
     await sendNotification({
       recipientId: caregiverUser._id || caregiverUser.uid,
@@ -817,6 +748,140 @@ export const inviteCaregiver = async (patientUser, invitedEmail) => {
   }
 
   return relationship;
+};
+
+// Generate a short-lived, secure QR invite token for Patient
+export const generateQrInvite = async (patientUser, expiresInMinutes = 15) => {
+  const patientId = patientUser._id || patientUser.uid;
+  const token = 'cs_' + Math.random().toString(36).substring(2, 10) + Date.now().toString(36);
+  const expiresAt = Date.now() + expiresInMinutes * 60 * 1000;
+
+  const qrRecord = {
+    _id: token,
+    id: token,
+    token,
+    type: 'caresync_invite',
+    patientId,
+    patientName: patientUser.name || 'Patient',
+    patientEmail: patientUser.email,
+    expiresAt,
+    status: 'active',
+    createdAt: new Date().toISOString()
+  };
+
+  await setDoc(doc(db, 'qrInviteTokens', token), qrRecord);
+
+  const qrPayload = JSON.stringify({
+    type: 'caresync_invite',
+    token,
+    patientId,
+    patientName: patientUser.name || 'Patient',
+    expiresAt
+  });
+
+  return {
+    token,
+    qrPayload,
+    expiresAt,
+    expiresInMinutes
+  };
+};
+
+// Scan and link Caregiver to Patient via QR Code
+export const scanAndLinkCaregiver = async (caregiverUser, qrPayloadString) => {
+  let payload;
+  try {
+    payload = typeof qrPayloadString === 'string' ? JSON.parse(qrPayloadString) : qrPayloadString;
+  } catch {
+    throw new Error('Invalid QR code format. Please scan a valid CareSync invite code.');
+  }
+
+  if (!payload || payload.type !== 'caresync_invite' || !payload.token || !payload.patientId) {
+    throw new Error('This QR code is not a valid CareSync patient invitation.');
+  }
+
+  const caregiverId = caregiverUser._id || caregiverUser.uid;
+
+  // 1. Prevent patient linking to themselves
+  if (payload.patientId === caregiverId) {
+    throw new Error('You cannot link your own account as a caregiver.');
+  }
+
+  // 2. Check token expiration
+  if (Date.now() > payload.expiresAt) {
+    throw new Error('This QR code has expired. Please ask the patient to generate a fresh QR code.');
+  }
+
+  // 3. Verify token in Firestore
+  const tokenDocRef = doc(db, 'qrInviteTokens', payload.token);
+  const tokenSnap = await getDoc(tokenDocRef);
+  if (!tokenSnap.exists() || tokenSnap.data()?.status !== 'active') {
+    throw new Error('This invite QR code has already been used or revoked.');
+  }
+
+  // 4. Check if already linked
+  const relQuery = query(collection(db, 'caregiverRelationships'));
+  const relSnap = await getDocs(relQuery);
+  for (const d of relSnap.docs) {
+    const rel = d.data();
+    if (
+      rel.patientId === payload.patientId &&
+      rel.caregiverId === caregiverId &&
+      rel.status === 'accepted'
+    ) {
+      throw new Error('You are already connected to this patient account.');
+    }
+  }
+
+  // 5. Create active caregiver relationship
+  const relRef = doc(collection(db, 'caregiverRelationships'));
+  const newRel = {
+    _id: relRef.id,
+    id: relRef.id,
+    patientId: payload.patientId,
+    caregiverId,
+    invitedEmail: caregiverUser.email,
+    status: 'accepted',
+    permissions: {
+      viewSchedules: true,
+      viewAdherence: true,
+      receiveMissedDoseAlerts: true,
+      receiveLowStockAlerts: true
+    },
+    patientConsentGranted: true,
+    linkedVia: 'qr_code',
+    invitedAt: new Date().toISOString(),
+    acceptedAt: new Date().toISOString()
+  };
+
+  await setDoc(relRef, newRel);
+
+  // Mark QR token as used
+  await updateDoc(tokenDocRef, {
+    status: 'used',
+    usedBy: caregiverId,
+    usedAt: new Date().toISOString()
+  });
+
+  // Notify Patient
+  await sendNotification({
+    recipientId: payload.patientId,
+    patientId: payload.patientId,
+    type: 'invitation',
+    channel: 'in_app',
+    message: `${caregiverUser.name || 'Caregiver'} has connected to your care network via QR code.`
+  });
+
+  // Notify Caregiver
+  await sendNotification({
+    recipientId: caregiverId,
+    patientId: payload.patientId,
+    type: 'invitation',
+    channel: 'in_app',
+    message: `You are now connected to ${payload.patientName || 'Patient'}. You can view their medication schedule.`
+  });
+
+  return newRel;
 };
 
 export const getCaregiverInvitations = async (userEmail, userId) => {
@@ -858,7 +923,6 @@ export const respondToInvitation = async (relationshipId, action, caregiverUser)
     acceptedAt: isAccepted ? now : null
   });
 
-  // Notify patient
   await sendNotification({
     recipientId: rel.patientId,
     patientId: rel.patientId,
@@ -987,157 +1051,20 @@ export const markAllNotificationsRead = async (userId) => {
 };
 
 // ==========================================
-// 7. DEMO SEEDER FOR FIRESTORE
+// 7. DATA DELETION REQUESTS (Privacy / GDPR)
 // ==========================================
 
-export const seedFirestoreDemoData = async () => {
-  try {
-    const patientSnap = await getDoc(doc(db, 'users', 'demo_patient'));
-    if (patientSnap.exists()) {
-      return; // already seeded
-    }
-
-    console.log('[Firestore] Seeding demo healthcare records...');
-
-    // 1. Demo Patient & Caregiver
-    const demoPatient = {
-      _id: 'demo_patient',
-      uid: 'demo_patient',
-      name: 'Harish Patient',
-      email: 'demo.patient@caresync.com',
-      role: 'patient',
-      phone: '+15551234567',
-      timeZone: 'UTC',
-      dateOfBirth: '1985-06-15',
-      createdAt: new Date().toISOString()
-    };
-    await setDoc(doc(db, 'users', 'demo_patient'), demoPatient);
-
-    const demoCaregiver = {
-      _id: 'demo_caregiver',
-      uid: 'demo_caregiver',
-      name: 'Amma Caregiver',
-      email: 'demo.caregiver@caresync.com',
-      role: 'caregiver',
-      phone: '+919876543210',
-      timeZone: 'UTC',
-      createdAt: new Date().toISOString()
-    };
-    await setDoc(doc(db, 'users', 'demo_caregiver'), demoCaregiver);
-
-    // 2. Link Patient & Caregiver
-    const rel = {
-      _id: 'demo_rel',
-      id: 'demo_rel',
-      patientId: 'demo_patient',
-      caregiverId: 'demo_caregiver',
-      invitedEmail: 'demo.caregiver@caresync.com',
-      status: 'accepted',
-      permissions: {
-        viewSchedules: true,
-        viewAdherence: true,
-        receiveMissedDoseAlerts: true,
-        receiveLowStockAlerts: true
-      },
-      patientConsentGranted: true,
-      invitedAt: new Date().toISOString(),
-      acceptedAt: new Date().toISOString()
-    };
-    await setDoc(doc(db, 'caregiverRelationships', 'demo_rel'), rel);
-
-    // 3. Demo Medications (Matching the mockups)
-    const med1 = {
-      _id: 'med_paracetamol',
-      id: 'med_paracetamol',
-      patientId: 'demo_patient',
-      name: 'Paracetamol',
-      dosageAmount: 500,
-      dosageUnit: 'mg',
-      form: 'tablet',
-      instructions: 'Take after breakfast',
-      startDate: formatDateStr(),
-      stock: { currentQuantity: 12, quantityPerDose: 1, lowStockThreshold: 5, lastStockUpdate: new Date().toISOString() },
-      isActive: true,
-      createdAt: new Date().toISOString()
-    };
-    await setDoc(doc(db, 'medications', 'med_paracetamol'), med1);
-
-    const med2 = {
-      _id: 'med_vitamin_d',
-      id: 'med_vitamin_d',
-      patientId: 'demo_patient',
-      name: 'Vitamin D',
-      dosageAmount: 1000,
-      dosageUnit: 'IU',
-      form: 'capsule',
-      instructions: 'Take with water after breakfast',
-      startDate: formatDateStr(),
-      stock: { currentQuantity: 28, quantityPerDose: 1, lowStockThreshold: 7, lastStockUpdate: new Date().toISOString() },
-      isActive: true,
-      createdAt: new Date().toISOString()
-    };
-    await setDoc(doc(db, 'medications', 'med_vitamin_d'), med2);
-
-    const med3 = {
-      _id: 'med_calcium',
-      id: 'med_calcium',
-      patientId: 'demo_patient',
-      name: 'Calcium',
-      dosageAmount: 500,
-      dosageUnit: 'mg',
-      form: 'tablet',
-      instructions: 'After lunch with water',
-      startDate: formatDateStr(),
-      stock: { currentQuantity: 20, quantityPerDose: 1, lowStockThreshold: 5, lastStockUpdate: new Date().toISOString() },
-      isActive: true,
-      createdAt: new Date().toISOString()
-    };
-    await setDoc(doc(db, 'medications', 'med_calcium'), med3);
-
-    // 4. Schedules
-    await setDoc(doc(db, 'schedules', 'sched_paracetamol'), {
-      _id: 'sched_paracetamol',
-      id: 'sched_paracetamol',
-      patientId: 'demo_patient',
-      medicationId: 'med_paracetamol',
-      timesOfDay: ['09:00'],
-      daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
-      gracePeriodMinutes: 60,
-      dosageInstructions: 'After Breakfast',
-      isActive: true,
-      createdAt: new Date().toISOString()
-    });
-
-    await setDoc(doc(db, 'schedules', 'sched_vitamin_d'), {
-      _id: 'sched_vitamin_d',
-      id: 'sched_vitamin_d',
-      patientId: 'demo_patient',
-      medicationId: 'med_vitamin_d',
-      timesOfDay: ['10:00'],
-      daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
-      gracePeriodMinutes: 60,
-      dosageInstructions: 'After Breakfast',
-      isActive: true,
-      createdAt: new Date().toISOString()
-    });
-
-    await setDoc(doc(db, 'schedules', 'sched_calcium'), {
-      _id: 'sched_calcium',
-      id: 'sched_calcium',
-      patientId: 'demo_patient',
-      medicationId: 'med_calcium',
-      timesOfDay: ['13:00'],
-      daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
-      gracePeriodMinutes: 60,
-      dosageInstructions: 'After Lunch',
-      isActive: true,
-      createdAt: new Date().toISOString()
-    });
-
-    // 5. Generate doses
-    await generateDosesForPatient('demo_patient', true);
-    console.log('[Firestore] Demo records successfully seeded!');
-  } catch (err) {
-    console.warn('[Firestore] Demo seeding note:', err.message);
-  }
+export const submitDataDeletionRequest = async ({ email, reason = '', userId = null }) => {
+  const ref = doc(collection(db, 'dataDeletionRequests'));
+  const request = {
+    _id: ref.id,
+    id: ref.id,
+    userId,
+    email: (email || '').toLowerCase().trim(),
+    reason: reason || 'User requested full account and health data deletion.',
+    status: 'pending',
+    submittedAt: new Date().toISOString()
+  };
+  await setDoc(ref, request);
+  return request;
 };

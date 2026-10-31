@@ -18,6 +18,7 @@ import { Badge } from '../components/common/Badge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { useAuth } from '../context/AuthContext';
 import { CaregiverPatientBar } from '../components/common/CaregiverPatientBar';
+import { formatDisplayDate } from '../utils/dateUtils';
 
 export const StockManagementPage = () => {
   const { isPatient, isCaregiver } = useAuth();
@@ -205,7 +206,7 @@ export const StockManagementPage = () => {
                   <p className="text-[11px] text-slate-400 mt-1">
                     Last stock update:{' '}
                     {med.stock?.lastStockUpdate
-                      ? new Date(med.stock.lastStockUpdate).toLocaleDateString()
+                      ? formatDisplayDate(med.stock.lastStockUpdate)
                       : 'Never'}
                   </p>
                 </div>
@@ -252,7 +253,7 @@ export const StockManagementPage = () => {
                 {history.map((record) => (
                   <tr key={record._id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="py-3 px-3 font-semibold text-slate-700">
-                      {new Date(record.refillDate).toLocaleDateString()}
+                      {formatDisplayDate(record.refillDate)}
                     </td>
                     <td className="py-3 px-3 font-bold text-slate-800">
                       {record.medicationId?.name}

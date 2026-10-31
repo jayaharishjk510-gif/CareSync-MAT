@@ -45,16 +45,6 @@ export const LoginPage = () => {
     }
   };
 
-  const handleQuickFill = (role) => {
-    if (role === 'patient') {
-      setEmail('demo.patient@caresync.com');
-      setPassword('Password123!');
-    } else {
-      setEmail('demo.caregiver@caresync.com');
-      setPassword('Password123!');
-    }
-  };
-
   return (
     <div className="min-h-screen bg-[#EFF6FF] flex items-center justify-center p-4">
       <div className="max-w-md w-full bg-white rounded-3xl p-6 sm:p-8 border border-blue-100 shadow-xl shadow-blue-500/5">
@@ -164,30 +154,7 @@ export const LoginPage = () => {
           </button>
         </form>
 
-        {/* Demo auto-fill helpers */}
-        <div className="mt-6 pt-5 border-t border-slate-100">
-          <p className="text-[11px] text-center text-slate-400 font-semibold mb-2.5">
-            Quick fill with synthetic demo accounts:
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => handleQuickFill('patient')}
-              className="px-3 py-1.5 rounded-xl border border-blue-100 bg-blue-50/50 hover:bg-blue-50 text-xs font-bold text-[#2563EB] transition-colors"
-            >
-              Fill Patient Demo
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickFill('caregiver')}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-600 transition-colors"
-            >
-              Fill Caregiver Demo
-            </button>
-          </div>
-        </div>
-
-        <div className="mt-5 text-center text-xs text-slate-500">
+        <div className="mt-6 text-center text-xs text-slate-500">
           Don't have an account?{' '}
           <Link to="/register" className="font-bold text-[#2563EB] hover:underline">
             Create an account
@@ -197,3 +164,5 @@ export const LoginPage = () => {
     </div>
   );
 };
+
+export default LoginPage;

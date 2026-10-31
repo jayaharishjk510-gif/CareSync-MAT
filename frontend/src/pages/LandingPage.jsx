@@ -15,20 +15,8 @@ import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
 
 export const LandingPage = () => {
-  const { login, isAuthenticated, isPatient } = useAuth();
-  const { showToast } = useNotification();
+  const { isAuthenticated, isPatient } = useAuth();
   const navigate = useNavigate();
-
-  const handleDemoLogin = async (role) => {
-    try {
-      const email = role === 'patient' ? 'demo.patient@caresync.com' : 'demo.caregiver@caresync.com';
-      await login(email, 'Password123!');
-      showToast(`Logged in as demo ${role}`, 'success');
-      navigate(role === 'patient' ? '/dashboard' : '/caregiver-dashboard');
-    } catch (err) {
-      showToast('Demo login error: ' + (err.message || 'Please try again'), 'error');
-    }
-  };
 
   return (
     <div className="min-h-screen bg-[#EFF6FF] text-[#172554]">
@@ -88,29 +76,21 @@ export const LandingPage = () => {
           peacefully informed with proactive adherence alerts and stock monitoring.
         </p>
 
-        {/* CTA & Quick Demo Switcher */}
+        {/* CTA Buttons */}
         <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
           <Link
             to="/register"
-            className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-base shadow-lg shadow-blue-500/25 transition-all flex items-center justify-center gap-2"
+            className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-base shadow-lg shadow-blue-500/25 transition-all flex items-center justify-center gap-2"
           >
             Start Free Today
             <ArrowRight className="w-4 h-4" />
           </Link>
-          <div className="flex gap-2 w-full sm:w-auto">
-            <button
-              onClick={() => handleDemoLogin('patient')}
-              className="flex-1 sm:flex-initial px-4 py-3.5 rounded-xl bg-white hover:bg-blue-50 text-[#172554] border border-blue-200 font-semibold text-sm transition-colors shadow-sm"
-            >
-              Demo as Patient
-            </button>
-            <button
-              onClick={() => handleDemoLogin('caregiver')}
-              className="flex-1 sm:flex-initial px-4 py-3.5 rounded-xl bg-white hover:bg-blue-50 text-[#172554] border border-blue-200 font-semibold text-sm transition-colors shadow-sm"
-            >
-              Demo as Caregiver
-            </button>
-          </div>
+          <Link
+            to="/login"
+            className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-white hover:bg-blue-50 text-[#172554] border border-blue-200 font-bold text-base transition-colors shadow-xs flex items-center justify-center"
+          >
+            Sign In to Account
+          </Link>
         </div>
 
         {/* Value Cards */}

@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { HeartPulse, Mail, Lock, User, Phone, ArrowRight, Loader2, Check } from 'lucide-react';
+import { HeartPulse, Mail, Lock, User, Phone, ArrowRight, Loader2, Check, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
+import { DobPicker } from '../components/common/DobPicker';
 
 export const RegisterPage = () => {
   const { register, loginWithGoogle, authError } = useAuth();
@@ -14,6 +15,8 @@ export const RegisterPage = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [timeZone, setTimeZone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -22,6 +25,11 @@ export const RegisterPage = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+
+    if (!agreedToTerms) {
+      setError('You must agree to the Terms & Conditions and Privacy Policy to create an account.');
+      return;
+    }
 
     if (password.length < 6) {
       setError('Password must be at least 6 characters long.');
@@ -37,6 +45,7 @@ export const RegisterPage = () => {
         password,
         role,
         phone,
+        dateOfBirth: role === 'patient' ? dateOfBirth : undefined,
         timeZone,
       });
 
@@ -51,6 +60,11 @@ export const RegisterPage = () => {
 
   const handleGoogleSignUp = async () => {
     setError('');
+    if (!agreedToTerms) {
+      setError('Please agree to the Terms & Conditions and Privacy Policy before continuing with Google.');
+      return;
+    }
+
     setGoogleLoading(true);
     try {
       const user = await loginWithGoogle(role);
@@ -104,8 +118,9 @@ export const RegisterPage = () => {
         </div>
 
         {(error || authError) && (
-          <div className="mb-4 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
-            {error || authError}
+          <div className="mb-4 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error || authError}</span>
           </div>
         )}
 
@@ -194,7 +209,7 @@ export const RegisterPage = () => {
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="+1 555-0100"
+                placeholder="+91 98765 43210"
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#2563EB] text-sm text-slate-800"
               />
             </div>
@@ -214,6 +229,42 @@ export const RegisterPage = () => {
                 placeholder="At least 6 characters"
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#2563EB] text-sm text-slate-800"
               />
+            </div>
+          </div>
+
+          {/* Date of Birth Picker (for Patient) */}
+          {role === 'patient' && (
+            <div className="pt-1">
+              <DobPicker
+                value={dateOfBirth}
+                onChange={setDateOfBirth}
+                label="Date of Birth (Optional)"
+              />
+            </div>
+          )}
+
+          {/* Required Terms & Conditions Checkbox */}
+          <div className="pt-2">
+            <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-blue-50/50 border border-blue-100">
+              <input
+                type="checkbox"
+                id="terms-checkbox"
+                required
+                checked={agreedToTerms}
+                onChange={(e) => setAgreedToTerms(e.target.checked)}
+                className="mt-0.5 w-4 h-4 rounded text-[#2563EB] focus:ring-blue-500 border-slate-300 cursor-pointer"
+              />
+              <label htmlFor="terms-checkbox" className="text-xs text-slate-600 leading-snug cursor-pointer">
+                I agree to the{' '}
+                <Link to="/terms" target="_blank" className="font-bold text-[#2563EB] hover:underline">
+                  Terms & Conditions
+                </Link>{' '}
+                and acknowledge the{' '}
+                <Link to="/privacy" target="_blank" className="font-bold text-[#2563EB] hover:underline">
+                  Privacy Policy
+                </Link>
+                .
+              </label>
             </div>
           </div>
 
@@ -243,3 +294,5 @@ export const RegisterPage = () => {
     </div>
   );
 };
+
+export default RegisterPage;

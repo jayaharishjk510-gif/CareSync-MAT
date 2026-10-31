@@ -26,6 +26,7 @@ import { Badge } from '../components/common/Badge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { useAuth } from '../context/AuthContext';
 import { CaregiverPatientBar } from '../components/common/CaregiverPatientBar';
+import { formatDisplayDate } from '../utils/dateUtils';
 
 export const DoseHistoryPage = () => {
   const { isCaregiver } = useAuth();
@@ -232,10 +233,7 @@ export const DoseHistoryPage = () => {
                       </span>
                     </td>
                     <td className="py-3 px-3 text-slate-600">
-                      {new Date(dose.scheduledTime).toLocaleDateString([], {
-                        month: 'short',
-                        day: 'numeric',
-                      })}{' '}
+                      {formatDisplayDate(dose.scheduledTime)}{' '}
                       at{' '}
                       {new Date(dose.scheduledTime).toLocaleTimeString([], {
                         hour: '2-digit',
