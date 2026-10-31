@@ -42,7 +42,6 @@ export const registerUser = async ({ email, password, name, role = 'patient', ph
     const cred = await createUserWithEmailAndPassword(auth, normalizedEmail, password);
     uid = cred.user.uid;
   } catch (authErr) {
-    // If user already exists or Firebase Auth fails, create custom ID
     if (authErr.code === 'auth/email-already-in-use') {
       const q = query(collection(db, 'users'), where('email', '==', normalizedEmail));
       const snap = await getDocs(q);
@@ -75,7 +74,7 @@ export const loginUser = async (email, password) => {
     throw new Error('Please provide an email address.');
   }
 
-  // 1. Instant handling for demo patient
+  // 1. Instant handling for synthetic demo patient
   if (normalizedEmail === 'demo.patient@caresync.com') {
     const pDoc = await getDoc(doc(db, 'users', 'demo_patient'));
     if (pDoc.exists()) {
@@ -96,7 +95,7 @@ export const loginUser = async (email, password) => {
     return demoPatient;
   }
 
-  // 2. Instant handling for demo caregiver
+  // 2. Instant handling for synthetic demo caregiver
   if (normalizedEmail === 'demo.caregiver@caresync.com') {
     const cgDoc = await getDoc(doc(db, 'users', 'demo_caregiver'));
     if (cgDoc.exists()) {
@@ -163,6 +162,7 @@ export const loginUser = async (email, password) => {
 };
 
 export const getUserProfile = async (uid) => {
+  if (!uid) return null;
   const snap = await getDoc(doc(db, 'users', uid));
   if (snap.exists()) {
     return { _id: snap.id, ...snap.data() };
@@ -182,7 +182,7 @@ export const getMedications = async (patientId, activeOnly = false) => {
   snap.forEach((d) => {
     const data = d.data();
     if (data.patientId === patientId) {
-      if (!activeOnly || data.isActive) {
+      if (!activeOnly || data.isActive !== false) {
         meds.push({ _id: d.id, id: d.id, ...data });
       }
     }
@@ -207,7 +207,7 @@ export const createMedication = async (patientId, medData) => {
     id: docRef.id,
     patientId,
     name: medData.name,
-    dosageAmount: Number(medData.dosageAmount),
+    dosageAmount: Number(medData.dosageAmount) || 0,
     dosageUnit: medData.dosageUnit || 'mg',
     form: medData.form || 'tablet',
     instructions: medData.instructions || '',
@@ -215,9 +215,9 @@ export const createMedication = async (patientId, medData) => {
     endDate: medData.endDate || null,
     prescribingDoctor: medData.prescribingDoctor || '',
     stock: {
-      currentQuantity: Number(medData.stock?.currentQuantity || 30),
-      quantityPerDose: Number(medData.stock?.quantityPerDose || 1),
-      lowStockThreshold: Number(medData.stock?.lowStockThreshold || 5),
+      currentQuantity: Number(medData.stock?.currentQuantity ?? 30),
+      quantityPerDose: Number(medData.stock?.quantityPerDose ?? 1),
+      lowStockThreshold: Number(medData.stock?.lowStockThreshold ?? 5),
       lastStockUpdate: now
     },
     isActive: true,
@@ -229,7 +229,7 @@ export const createMedication = async (patientId, medData) => {
   // Automatically create schedule
   const timesOfDay = medData.schedule?.timesOfDay?.length ? medData.schedule.timesOfDay : ['08:00'];
   const daysOfWeek = medData.schedule?.daysOfWeek || [0, 1, 2, 3, 4, 5, 6];
-  const graceMinutes = medData.schedule?.gracePeriodMinutes || 60;
+  const graceMinutes = Number(medData.schedule?.gracePeriodMinutes || 60);
 
   const schedRef = doc(collection(db, 'schedules'));
   const newSched = {
@@ -248,23 +248,85 @@ export const createMedication = async (patientId, medData) => {
   };
   await setDoc(schedRef, newSched);
 
-  // Instantly generate doses
-  await generateDosesForPatient(patientId);
+  // Force fresh dose generation for the new schedule
+  await generateDosesForPatient(patientId, true);
 
   return newMed;
 };
 
 export const updateMedication = async (medId, updates) => {
   const ref = doc(db, 'medications', medId);
+  const medSnap = await getDoc(ref);
+  if (!medSnap.exists()) throw new Error('Medication not found');
+  const existingMed = medSnap.data();
+
   const cleanUpdates = { ...updates, updatedAt: new Date().toISOString() };
+  delete cleanUpdates.schedule; // keep schedule in schedules collection
   await updateDoc(ref, cleanUpdates);
-  const snap = await getDoc(ref);
-  return { _id: snap.id, id: snap.id, ...snap.data() };
+
+  // If schedule updates were passed, update the associated schedule document
+  if (updates.schedule) {
+    const schedSnap = await getDocs(collection(db, 'schedules'));
+    let schedFound = false;
+    for (const d of schedSnap.docs) {
+      const s = d.data();
+      if (s.medicationId === medId && s.isActive !== false) {
+        schedFound = true;
+        await updateDoc(doc(db, 'schedules', d.id), {
+          timesOfDay: updates.schedule.timesOfDay || s.timesOfDay,
+          daysOfWeek: updates.schedule.daysOfWeek || s.daysOfWeek,
+          gracePeriodMinutes: Number(updates.schedule.gracePeriodMinutes || s.gracePeriodMinutes || 60),
+          updatedAt: new Date().toISOString()
+        });
+      }
+    }
+
+    if (!schedFound && updates.schedule.timesOfDay?.length) {
+      const newSchedRef = doc(collection(db, 'schedules'));
+      await setDoc(newSchedRef, {
+        _id: newSchedRef.id,
+        id: newSchedRef.id,
+        patientId: existingMed.patientId,
+        medicationId: medId,
+        timesOfDay: updates.schedule.timesOfDay,
+        daysOfWeek: updates.schedule.daysOfWeek || [0, 1, 2, 3, 4, 5, 6],
+        gracePeriodMinutes: Number(updates.schedule.gracePeriodMinutes || 60),
+        isActive: true,
+        createdAt: new Date().toISOString()
+      });
+    }
+
+    // Force regenerate doses with new schedule
+    if (existingMed.patientId) {
+      await generateDosesForPatient(existingMed.patientId, true);
+    }
+  }
+
+  const updatedSnap = await getDoc(ref);
+  return { _id: updatedSnap.id, id: updatedSnap.id, ...updatedSnap.data() };
 };
 
 export const deleteMedication = async (medId) => {
   const ref = doc(db, 'medications', medId);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) return;
+  const med = snap.data();
+
   await updateDoc(ref, { isActive: false, updatedAt: new Date().toISOString() });
+
+  // Deactivate all associated schedules
+  const schedSnap = await getDocs(collection(db, 'schedules'));
+  for (const d of schedSnap.docs) {
+    const s = d.data();
+    if (s.medicationId === medId) {
+      await updateDoc(doc(db, 'schedules', d.id), { isActive: false, updatedAt: new Date().toISOString() });
+    }
+  }
+
+  // Regenerate doses to remove future doses of deactivated medication
+  if (med.patientId) {
+    await generateDosesForPatient(med.patientId, true);
+  }
 };
 
 export const getSchedules = async (patientId) => {
@@ -308,33 +370,59 @@ export const createSchedule = async (patientId, schedData) => {
     createdAt: now
   };
   await setDoc(ref, schedule);
-  await generateDosesForPatient(patientId);
+  await generateDosesForPatient(patientId, true);
   return schedule;
 };
 
 // ==========================================
-// 3. DOSE ADHERENCE & DOSE LOGS
+// 3. DOSE ADHERENCE & DOSE LOGS (High Performance)
 // ==========================================
 
-export const generateDosesForPatient = async (patientId) => {
+// In-memory cache of last generation timestamp to eliminate blocking repetitive generation
+const lastGeneratedTimestamps = new Map();
+
+export const generateDosesForPatient = async (patientId, force = false) => {
   if (!patientId) return { generated: 0 };
+
+  const todayStr = formatDateStr();
+  const cacheKey = `${patientId}_${todayStr}`;
+  const lastRun = lastGeneratedTimestamps.get(cacheKey);
+  const nowEpoch = Date.now();
+
+  // If already generated within the last 5 minutes and not forced, skip heavy round trips
+  if (!force && lastRun && (nowEpoch - lastRun < 5 * 60 * 1000)) {
+    return { generated: 0, cached: true };
+  }
+
   const meds = await getMedications(patientId, true);
   if (!meds.length) return { generated: 0 };
+  const activeMedIds = new Set(meds.map((m) => m._id));
 
   const schedulesSnap = await getDocs(collection(db, 'schedules'));
   const schedules = [];
   schedulesSnap.forEach((d) => {
     const s = d.data();
-    if (s.patientId === patientId && s.isActive !== false) {
+    if (s.patientId === patientId && s.isActive !== false && activeMedIds.has(s.medicationId)) {
       schedules.push({ _id: d.id, ...s });
     }
   });
   if (!schedules.length) return { generated: 0 };
 
+  // Fetch all existing doseLogs for this patient once to avoid N individual getDoc calls!
+  const doseSnap = await getDocs(collection(db, 'doseLogs'));
+  const existingDoseMap = new Map();
+  doseSnap.forEach((d) => {
+    const data = d.data();
+    if (data.patientId === patientId) {
+      existingDoseMap.set(d.id, data);
+    }
+  });
+
   // Generate for yesterday, today, and tomorrow
-  const daysOffset = [-1, 0, 1, 2];
+  const daysOffset = [-1, 0, 1];
   const now = new Date();
   let count = 0;
+  const writePromises = [];
 
   for (const offset of daysOffset) {
     const targetDate = new Date();
@@ -351,8 +439,7 @@ export const generateDosesForPatient = async (patientId) => {
         schedTime.setHours(hh, mm, 0, 0);
 
         const doseDocId = `dose_${patientId}_${sched.medicationId}_${dateStr}_${timeStr.replace(':', '')}`;
-        const doseRef = doc(db, 'doseLogs', doseDocId);
-        const existing = await getDoc(doseRef);
+        const existing = existingDoseMap.get(doseDocId);
 
         let initialStatus = 'upcoming';
         const graceMs = (sched.gracePeriodMinutes || 60) * 60 * 1000;
@@ -364,8 +451,8 @@ export const generateDosesForPatient = async (patientId) => {
           initialStatus = 'pending';
         }
 
-        if (!existing.exists()) {
-          await setDoc(doseRef, {
+        if (!existing) {
+          const doseData = {
             _id: doseDocId,
             id: doseDocId,
             patientId,
@@ -374,21 +461,27 @@ export const generateDosesForPatient = async (patientId) => {
             scheduledTime: schedTime.toISOString(),
             status: initialStatus,
             createdAt: new Date().toISOString()
-          });
+          };
+          existingDoseMap.set(doseDocId, doseData);
+          writePromises.push(setDoc(doc(db, 'doseLogs', doseDocId), doseData));
           count++;
-        } else {
-          // If upcoming has passed grace time, update to missed or pending unless taken
-          const data = existing.data();
-          if (data.status === 'upcoming' && now.getTime() >= dueEpoch) {
-            await updateDoc(doseRef, {
-              status: now.getTime() > dueEpoch + graceMs ? 'missed' : 'pending'
-            });
+        } else if (existing.status !== 'taken') {
+          // Update status if grace period expired
+          const shouldBeStatus = now.getTime() > dueEpoch + graceMs ? 'missed' : now.getTime() >= dueEpoch ? 'pending' : 'upcoming';
+          if (existing.status !== shouldBeStatus) {
+            existing.status = shouldBeStatus;
+            writePromises.push(updateDoc(doc(db, 'doseLogs', doseDocId), { status: shouldBeStatus }));
           }
         }
       }
     }
   }
 
+  if (writePromises.length > 0) {
+    await Promise.all(writePromises);
+  }
+
+  lastGeneratedTimestamps.set(cacheKey, nowEpoch);
   return { generated: count };
 };
 
@@ -434,7 +527,7 @@ export const getTodayDoses = async (patientId) => {
   const pending = doses.filter((d) => d.status === 'pending').length;
   const missed = doses.filter((d) => d.status === 'missed').length;
   const upcoming = doses.filter((d) => d.status === 'upcoming').length;
-  const completionPercentage = total > 0 ? Math.round((taken / total) * 100) : 100;
+  const completionPercentage = total > 0 ? Math.round((taken / total) * 100) : 0;
 
   return {
     doses,
@@ -468,16 +561,61 @@ export const takeDose = async (doseId) => {
   // Deduct stock from medication
   const medRef = doc(db, 'medications', dose.medicationId);
   const medSnap = await getDoc(medRef);
+  let updatedMed = null;
+
   if (medSnap.exists()) {
     const med = medSnap.data();
-    const qtyPerDose = med.stock?.quantityPerDose || 1;
-    const currentQty = med.stock?.currentQuantity || 0;
+    const qtyPerDose = Number(med.stock?.quantityPerDose || 1);
+    const currentQty = Number(med.stock?.currentQuantity || 0);
     const newQty = Math.max(0, currentQty - qtyPerDose);
+    const threshold = Number(med.stock?.lowStockThreshold || 5);
 
     await updateDoc(medRef, {
       'stock.currentQuantity': newQty,
       'stock.lastStockUpdate': now
     });
+
+    updatedMed = { ...med, stock: { ...med.stock, currentQuantity: newQty } };
+
+    // Check if low stock threshold reached -> notify patient and caregivers
+    if (newQty <= threshold) {
+      // 1. Notify patient
+      await sendNotification({
+        recipientId: dose.patientId,
+        patientId: dose.patientId,
+        type: 'low_stock',
+        channel: 'in_app',
+        message: `Low Stock Alert: ${med.name} has only ${newQty} remaining (threshold: ${threshold}). Please request a refill.`
+      });
+
+      // 2. Notify linked caregivers with low-stock alert permission
+      const caregivers = await getLinkedCaregivers(dose.patientId);
+      for (const cg of caregivers) {
+        if (cg.permissions?.receiveLowStockAlerts && cg.caregiverId?._id) {
+          await sendNotification({
+            recipientId: cg.caregiverId._id,
+            patientId: dose.patientId,
+            type: 'low_stock',
+            channel: 'in_app',
+            message: `Caregiver Alert: Patient's medication ${med.name} is running low (${newQty} remaining).`
+          });
+        }
+      }
+    }
+
+    // Notify caregivers that dose was taken
+    const caregivers = await getLinkedCaregivers(dose.patientId);
+    for (const cg of caregivers) {
+      if (cg.permissions?.viewAdherence && cg.caregiverId?._id) {
+        await sendNotification({
+          recipientId: cg.caregiverId._id,
+          patientId: dose.patientId,
+          type: 'dose_taken',
+          channel: 'in_app',
+          message: `Dose Taken: ${med.name} was confirmed as taken at ${new Date(now).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`
+        });
+      }
+    }
   }
 
   return { ...dose, status: 'taken', takenAt: now };
@@ -526,7 +664,7 @@ export const getAdherenceStats = async (patientId, days = 7) => {
   const pendingDoses = doses.filter((d) => d.status === 'pending').length;
   const adherenceRate = totalDoses > 0 ? Math.round((takenDoses / totalDoses) * 100) : 100;
 
-  // Chart data grouped by day
+  // Chart data grouped by day for the requested range
   const dayMap = {};
   for (let i = days - 1; i >= 0; i--) {
     const d = new Date();
@@ -545,7 +683,10 @@ export const getAdherenceStats = async (patientId, days = 7) => {
     }
   });
 
-  const chartData = Object.values(dayMap);
+  const chartData = Object.values(dayMap).map((item) => ({
+    ...item,
+    adherenceRate: item.total > 0 ? Math.round((item.taken / item.total) * 100) : 0
+  }));
 
   return {
     summary: {
@@ -580,7 +721,7 @@ export const addRefill = async (patientId, medicationId, quantityAdded, notes = 
   if (!medSnap.exists()) throw new Error('Medication not found');
 
   const med = medSnap.data();
-  const prevQty = med.stock?.currentQuantity || 0;
+  const prevQty = Number(med.stock?.currentQuantity || 0);
   const newQty = prevQty + Number(quantityAdded);
   const now = new Date().toISOString();
 
@@ -634,7 +775,7 @@ export const getRefillHistory = async (patientId) => {
 // ==========================================
 
 export const inviteCaregiver = async (patientUser, invitedEmail) => {
-  const normalizedEmail = invitedEmail.toLowerCase().trim();
+  const normalizedEmail = (invitedEmail || '').toLowerCase().trim();
   if (normalizedEmail === patientUser.email.toLowerCase()) {
     throw new Error('You cannot invite yourself as a caregiver.');
   }
@@ -862,7 +1003,7 @@ export const seedFirestoreDemoData = async () => {
     const demoPatient = {
       _id: 'demo_patient',
       uid: 'demo_patient',
-      name: 'Alice Patient',
+      name: 'Harish Patient',
       email: 'demo.patient@caresync.com',
       role: 'patient',
       phone: '+15551234567',
@@ -875,10 +1016,10 @@ export const seedFirestoreDemoData = async () => {
     const demoCaregiver = {
       _id: 'demo_caregiver',
       uid: 'demo_caregiver',
-      name: 'Bob Caregiver',
+      name: 'Amma Caregiver',
       email: 'demo.caregiver@caresync.com',
       role: 'caregiver',
-      phone: '+15559876543',
+      phone: '+919876543210',
       timeZone: 'UTC',
       createdAt: new Date().toISOString()
     };
@@ -904,69 +1045,99 @@ export const seedFirestoreDemoData = async () => {
     };
     await setDoc(doc(db, 'caregiverRelationships', 'demo_rel'), rel);
 
-    // 3. Demo Medications
+    // 3. Demo Medications (Matching the mockups)
     const med1 = {
-      _id: 'med_metformin',
-      id: 'med_metformin',
+      _id: 'med_paracetamol',
+      id: 'med_paracetamol',
       patientId: 'demo_patient',
-      name: 'Metformin HCl',
+      name: 'Paracetamol',
       dosageAmount: 500,
       dosageUnit: 'mg',
       form: 'tablet',
-      instructions: 'Take with morning and evening meal',
+      instructions: 'Take after breakfast',
       startDate: formatDateStr(),
-      stock: { currentQuantity: 45, quantityPerDose: 1, lowStockThreshold: 10, lastStockUpdate: new Date().toISOString() },
+      stock: { currentQuantity: 12, quantityPerDose: 1, lowStockThreshold: 5, lastStockUpdate: new Date().toISOString() },
       isActive: true,
       createdAt: new Date().toISOString()
     };
-    await setDoc(doc(db, 'medications', 'med_metformin'), med1);
+    await setDoc(doc(db, 'medications', 'med_paracetamol'), med1);
 
     const med2 = {
-      _id: 'med_lisinopril',
-      id: 'med_lisinopril',
+      _id: 'med_vitamin_d',
+      id: 'med_vitamin_d',
       patientId: 'demo_patient',
-      name: 'Lisinopril',
-      dosageAmount: 10,
-      dosageUnit: 'mg',
-      form: 'tablet',
-      instructions: 'Take every morning with full glass of water',
+      name: 'Vitamin D',
+      dosageAmount: 1000,
+      dosageUnit: 'IU',
+      form: 'capsule',
+      instructions: 'Take with water after breakfast',
       startDate: formatDateStr(),
-      stock: { currentQuantity: 4, quantityPerDose: 1, lowStockThreshold: 7, lastStockUpdate: new Date().toISOString() },
+      stock: { currentQuantity: 28, quantityPerDose: 1, lowStockThreshold: 7, lastStockUpdate: new Date().toISOString() },
       isActive: true,
       createdAt: new Date().toISOString()
     };
-    await setDoc(doc(db, 'medications', 'med_lisinopril'), med2);
+    await setDoc(doc(db, 'medications', 'med_vitamin_d'), med2);
+
+    const med3 = {
+      _id: 'med_calcium',
+      id: 'med_calcium',
+      patientId: 'demo_patient',
+      name: 'Calcium',
+      dosageAmount: 500,
+      dosageUnit: 'mg',
+      form: 'tablet',
+      instructions: 'After lunch with water',
+      startDate: formatDateStr(),
+      stock: { currentQuantity: 20, quantityPerDose: 1, lowStockThreshold: 5, lastStockUpdate: new Date().toISOString() },
+      isActive: true,
+      createdAt: new Date().toISOString()
+    };
+    await setDoc(doc(db, 'medications', 'med_calcium'), med3);
 
     // 4. Schedules
-    await setDoc(doc(db, 'schedules', 'sched_metformin'), {
-      _id: 'sched_metformin',
-      id: 'sched_metformin',
+    await setDoc(doc(db, 'schedules', 'sched_paracetamol'), {
+      _id: 'sched_paracetamol',
+      id: 'sched_paracetamol',
       patientId: 'demo_patient',
-      medicationId: 'med_metformin',
-      timesOfDay: ['08:00', '20:00'],
+      medicationId: 'med_paracetamol',
+      timesOfDay: ['09:00'],
       daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
       gracePeriodMinutes: 60,
+      dosageInstructions: 'After Breakfast',
       isActive: true,
       createdAt: new Date().toISOString()
     });
 
-    await setDoc(doc(db, 'schedules', 'sched_lisinopril'), {
-      _id: 'sched_lisinopril',
-      id: 'sched_lisinopril',
+    await setDoc(doc(db, 'schedules', 'sched_vitamin_d'), {
+      _id: 'sched_vitamin_d',
+      id: 'sched_vitamin_d',
       patientId: 'demo_patient',
-      medicationId: 'med_lisinopril',
-      timesOfDay: ['08:00'],
+      medicationId: 'med_vitamin_d',
+      timesOfDay: ['10:00'],
       daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
       gracePeriodMinutes: 60,
+      dosageInstructions: 'After Breakfast',
+      isActive: true,
+      createdAt: new Date().toISOString()
+    });
+
+    await setDoc(doc(db, 'schedules', 'sched_calcium'), {
+      _id: 'sched_calcium',
+      id: 'sched_calcium',
+      patientId: 'demo_patient',
+      medicationId: 'med_calcium',
+      timesOfDay: ['13:00'],
+      daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+      gracePeriodMinutes: 60,
+      dosageInstructions: 'After Lunch',
       isActive: true,
       createdAt: new Date().toISOString()
     });
 
     // 5. Generate doses
-    await generateDosesForPatient('demo_patient');
+    await generateDosesForPatient('demo_patient', true);
     console.log('[Firestore] Demo records successfully seeded!');
   } catch (err) {
     console.warn('[Firestore] Demo seeding note:', err.message);
   }
 };
-

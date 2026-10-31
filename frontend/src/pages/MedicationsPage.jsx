@@ -94,7 +94,7 @@ export const MedicationsPage = () => {
         {isPatient && (
           <Link
             to="/medications/new"
-            className="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm shadow-sm transition-all flex items-center justify-center gap-2"
+            className="px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-sm shadow-sm transition-all flex items-center justify-center gap-2"
           >
             <Plus className="w-4 h-4" />
             Add Medication
@@ -117,7 +117,7 @@ export const MedicationsPage = () => {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by medicine name or doctor..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
+            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#2563EB]"
           />
         </div>
 
@@ -125,7 +125,7 @@ export const MedicationsPage = () => {
           <button
             onClick={() => setFilterActive('all')}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              filterActive === 'all' ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              filterActive === 'all' ? 'bg-white text-[#2563EB] shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             All ({medications.length})
@@ -133,7 +133,7 @@ export const MedicationsPage = () => {
           <button
             onClick={() => setFilterActive('active')}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              filterActive === 'active' ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              filterActive === 'active' ? 'bg-white text-[#2563EB] shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             Active
@@ -141,7 +141,7 @@ export const MedicationsPage = () => {
           <button
             onClick={() => setFilterActive('inactive')}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              filterActive === 'inactive' ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              filterActive === 'inactive' ? 'bg-white text-[#2563EB] shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             Deactivated
@@ -162,7 +162,7 @@ export const MedicationsPage = () => {
           action={
             <Link
               to="/medications/new"
-              className="px-4 py-2 rounded-xl bg-brand-600 text-white font-bold text-xs"
+              className="px-4 py-2 rounded-xl bg-[#2563EB] text-white font-bold text-xs"
             >
               Add Medication
             </Link>
@@ -235,7 +235,7 @@ export const MedicationsPage = () => {
                 <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
                   <Link
                     to={`/schedules?medicationId=${med._id}`}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-brand-600 hover:text-brand-700"
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#2563EB] hover:text-blue-700"
                   >
                     <Clock className="w-3.5 h-3.5" />
                     Schedules

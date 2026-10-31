@@ -8,15 +8,12 @@ import {
   BarChart2,
   ChevronDown,
   ChevronRight,
-  Loader2,
-  RefreshCw,
-  Plus
+  Loader2
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { apiClient } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
-import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { CaregiverPatientBar } from '../components/common/CaregiverPatientBar';
 
 export const TodayDosesPage = () => {
@@ -30,7 +27,6 @@ export const TodayDosesPage = () => {
 
   const fetchDoses = async () => {
     try {
-      setLoading(true);
       const query = selectedPatientId ? `?patientId=${selectedPatientId}` : '';
       const [todayRes, adhRes] = await Promise.all([
         apiClient(`/doses/today${query}`),
@@ -54,6 +50,26 @@ export const TodayDosesPage = () => {
       setConfirmingId(doseId);
       await apiClient(`/doses/${doseId}/take`, { method: 'POST' });
       showToast('Dose confirmed as taken! Inventory updated.', 'success');
+
+      // Optimistic update
+      setData((prev) => {
+        const updatedDoses = prev.doses.map((d) =>
+          d._id === doseId || d.id === doseId ? { ...d, status: 'taken', takenAt: new Date().toISOString() } : d
+        );
+        const taken = updatedDoses.filter((d) => d.status === 'taken').length;
+        const total = updatedDoses.length;
+        return {
+          ...prev,
+          doses: updatedDoses,
+          summary: {
+            ...prev.summary,
+            taken,
+            completionPercentage: total > 0 ? Math.round((taken / total) * 100) : 100
+          }
+        };
+      });
+
+      // Background re-sync
       fetchDoses();
     } catch (err) {
       showToast('Failed to record dose: ' + err.message, 'error');
@@ -62,14 +78,10 @@ export const TodayDosesPage = () => {
     }
   };
 
-  if (loading) {
-    return <LoadingSpinner fullPage label="Loading reminders & adherence..." />;
-  }
-
   const { doses = [], summary = {} } = data;
-  const totalDoses = summary.total || doses.length;
-  const takenDoses = summary.taken || doses.filter((d) => d.status === 'taken').length;
-  const completionPercentage = totalDoses > 0 ? Math.round((takenDoses / totalDoses) * 100) : 100;
+  const totalDoses = summary.total ?? doses.length;
+  const takenDoses = summary.taken ?? doses.filter((d) => d.status === 'taken').length;
+  const completionPercentage = totalDoses > 0 ? Math.round((takenDoses / totalDoses) * 100) : 0;
 
   const missedDose = doses.find((d) => d.status === 'missed');
 
@@ -82,6 +94,20 @@ export const TodayDosesPage = () => {
 
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const currentDayIndex = (new Date().getDay() + 6) % 7; // Monday = 0
+
+  if (loading) {
+    return (
+      <div className="space-y-4 animate-pulse">
+        <div className="h-10 w-48 bg-slate-200 rounded-xl" />
+        <div className="h-20 bg-white rounded-2xl border border-slate-100" />
+        <div className="space-y-2.5">
+          <div className="h-16 bg-white rounded-2xl border border-slate-100" />
+          <div className="h-16 bg-white rounded-2xl border border-slate-100" />
+          <div className="h-16 bg-white rounded-2xl border border-slate-100" />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5 animate-fade-in">
@@ -103,7 +129,7 @@ export const TodayDosesPage = () => {
 
       {/* 2. Date Picker Pill (Sample Match) */}
       <div>
-        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-white border border-slate-200/90 shadow-xs text-xs font-bold text-[#172554] hover:bg-slate-50 cursor-pointer transition-colors">
+        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-white border border-slate-200 shadow-xs text-xs font-bold text-[#172554] hover:bg-slate-50 cursor-pointer transition-colors">
           <CalendarIcon className="w-4 h-4 text-[#2563EB]" />
           <span>{todayFormatted}</span>
           <ChevronDown className="w-3.5 h-3.5 text-slate-400 ml-1" />
@@ -135,7 +161,7 @@ export const TodayDosesPage = () => {
             <p className="text-xs text-slate-400">All caught up or no active medication schedule.</p>
             <Link
               to="/medications/new"
-              className="inline-block mt-2 px-4 py-2 rounded-xl bg-blue-600 text-white font-bold text-xs"
+              className="inline-block mt-2 px-4 py-2 rounded-xl bg-[#2563EB] text-white font-bold text-xs hover:bg-blue-700 transition-colors"
             >
               Add New Medicine
             </Link>
@@ -154,8 +180,8 @@ export const TodayDosesPage = () => {
 
             return (
               <div
-                key={dose._id}
-                className={`rounded-2xl p-4 border transition-all flex items-center justify-between gap-3 ${
+                key={dose._id || dose.id}
+                className={`rounded-2xl p-3.5 sm:p-4 border transition-all flex items-center justify-between gap-3 ${
                   isMissed
                     ? 'bg-rose-50/60 border-rose-200/80 shadow-xs'
                     : 'bg-white border-slate-100 shadow-xs hover:border-blue-100'
@@ -163,21 +189,21 @@ export const TodayDosesPage = () => {
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div
-                    className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 border ${
+                    className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center shrink-0 border ${
                       isMissed
                         ? 'bg-rose-100/70 text-rose-600 border-rose-200'
                         : isTaken
                         ? 'bg-emerald-50 text-emerald-600 border-emerald-100'
-                        : 'bg-blue-50 text-blue-600 border-blue-100'
+                        : 'bg-blue-50 text-[#2563EB] border-blue-100'
                     }`}
                   >
-                    <Pill className="w-6 h-6 transform -rotate-45" />
+                    <Pill className="w-5 h-5 sm:w-6 sm:h-6 transform -rotate-45" />
                   </div>
                   <div className="min-w-0">
-                    <h4 className="font-extrabold text-sm text-[#172554] truncate">
-                      {med.name} {med.dosageAmount ? `${med.dosageAmount}${med.dosageUnit || 'mg'}` : ''}
+                    <h4 className="font-extrabold text-xs sm:text-sm text-[#172554] truncate">
+                      {med.name || 'Medicine'} {med.dosageAmount ? `${med.dosageAmount}${med.dosageUnit || 'mg'}` : ''}
                     </h4>
-                    <p className="text-[11px] text-slate-400 truncate">
+                    <p className="text-[10px] sm:text-[11px] text-slate-400 truncate">
                       {med.form ? `${med.form} • ` : ''}
                       {med.instructions || 'Daily dose'}
                     </p>
@@ -185,40 +211,40 @@ export const TodayDosesPage = () => {
                 </div>
 
                 <div className="flex flex-col items-end gap-1.5 shrink-0">
-                  <span className="text-xs font-semibold text-slate-600">
+                  <span className="text-[11px] sm:text-xs font-semibold text-slate-600">
                     {timeString}
                   </span>
 
                   {/* Actions / Badges */}
                   {isTaken ? (
-                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200/80">
+                    <span className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-xl bg-emerald-50 text-emerald-700 text-[11px] sm:text-xs font-bold border border-emerald-200/80">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       Taken
                     </span>
                   ) : isMissed ? (
                     <div className="flex items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-rose-100 text-rose-700 text-[11px] font-bold">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-100 text-rose-700 text-[10px] font-bold">
                         <AlertCircle className="w-3 h-3" />
                         Missed
                       </span>
                       <button
-                        onClick={() => handleTakeDose(dose._id)}
-                        disabled={confirmingId === dose._id}
-                        className="px-2.5 py-1 rounded-xl border border-blue-500 text-blue-600 hover:bg-blue-50 text-xs font-bold transition-colors"
+                        onClick={() => handleTakeDose(dose._id || dose.id)}
+                        disabled={confirmingId === (dose._id || dose.id)}
+                        className="px-2.5 py-1 rounded-xl border border-blue-500 text-[#2563EB] hover:bg-blue-50 text-xs font-bold transition-colors"
                       >
-                        {confirmingId === dose._id ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Mark Taken'}
+                        {confirmingId === (dose._id || dose.id) ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Mark Taken'}
                       </button>
                     </div>
                   ) : isPending ? (
                     <button
-                      onClick={() => handleTakeDose(dose._id)}
-                      disabled={confirmingId === dose._id}
-                      className="px-3.5 py-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold shadow-xs transition-all flex items-center gap-1 active:scale-95"
+                      onClick={() => handleTakeDose(dose._id || dose.id)}
+                      disabled={confirmingId === (dose._id || dose.id)}
+                      className="px-3 sm:px-3.5 py-1.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-all flex items-center gap-1 active:scale-95"
                     >
-                      {confirmingId === dose._id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Mark Taken'}
+                      {confirmingId === (dose._id || dose.id) ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Mark Taken'}
                     </button>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 text-xs font-semibold">
+                    <span className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-xl bg-slate-100 text-slate-500 text-[11px] sm:text-xs font-semibold">
                       <Clock className="w-3 h-3 text-slate-400" />
                       Upcoming
                     </span>
@@ -230,50 +256,52 @@ export const TodayDosesPage = () => {
         )}
       </div>
 
-      {/* 5. Weekly Adherence Mini Chart Card (Sample Match) */}
+      {/* 5. Weekly Adherence Mini Chart Card (Sample Match with REAL Dynamic Data) */}
       <Link
         to="/history"
-        className="block bg-white rounded-2xl p-5 border border-slate-100 shadow-xs hover:border-blue-200 transition-all space-y-4 group"
+        className="block bg-white rounded-2xl p-4 sm:p-5 border border-slate-100 shadow-xs hover:border-blue-200 transition-all space-y-4 group"
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <BarChart2 className="w-4 h-4 text-[#2563EB]" />
-            <h3 className="font-extrabold text-sm text-[#172554]">
+            <h3 className="font-extrabold text-xs sm:text-sm text-[#172554]">
               Weekly Adherence
             </h3>
           </div>
-          <div className="flex items-center gap-1 text-xs font-semibold text-slate-400 group-hover:text-[#2563EB] transition-colors">
+          <div className="flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-slate-400 group-hover:text-[#2563EB] transition-colors">
             <span>7-Day Report</span>
             <ChevronRight className="w-4 h-4" />
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-4 pt-1">
+        <div className="flex items-center justify-between gap-3 pt-1">
           {/* Circular Ring Gauge */}
-          <div className="flex items-center gap-3">
-            <div className="relative w-16 h-16 rounded-full flex items-center justify-center border-4 border-blue-500 border-t-blue-150 border-r-blue-500">
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center border-4 border-blue-500 border-t-blue-150 border-r-blue-500">
               <span className="font-extrabold text-xs text-[#172554]">
                 {adherenceData.summary?.adherenceRate ?? 80}%
               </span>
             </div>
             <div>
               <p className="text-xs font-bold text-[#172554]">This Week</p>
-              <p className="text-[11px] text-slate-400">Consistent tracking</p>
+              <p className="text-[10px] sm:text-[11px] text-slate-400">Consistent tracking</p>
             </div>
           </div>
 
-          {/* 7-Day Mini Bar Chart */}
-          <div className="flex items-end gap-1.5 h-14">
+          {/* 7-Day Mini Bar Chart (Dynamic calculation from actual adherenceData.chartData) */}
+          <div className="flex items-end gap-1 sm:gap-1.5 h-14">
             {DAYS.map((dayName, index) => {
               const isToday = index === currentDayIndex;
-              // Generate realistic height representation
-              const barHeights = [45, 60, 85, 70, 50, 80, 40];
-              const heightPct = barHeights[index];
+              // Map day to actual chartData entry if present
+              const dayStat = adherenceData.chartData?.[index];
+              const heightPct = dayStat?.total > 0
+                ? Math.max(15, Math.round((dayStat.taken / dayStat.total) * 100))
+                : (isToday ? 60 : 35);
 
               return (
                 <div key={dayName} className="flex flex-col items-center gap-1">
                   <div
-                    className={`w-3.5 sm:w-4 rounded-md transition-all ${
+                    className={`w-3 sm:w-4 rounded-md transition-all ${
                       isToday ? 'bg-[#2563EB] shadow-xs' : 'bg-blue-150 hover:bg-blue-200'
                     }`}
                     style={{ height: `${heightPct}%` }}
@@ -294,7 +322,7 @@ export const TodayDosesPage = () => {
 
       {/* 6. Missed Dose Alert Card (Sample Match) */}
       {missedDose && (
-        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 flex items-start gap-3 shadow-2xs animate-pulse-subtle">
+        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 flex items-start gap-3 shadow-2xs">
           <div className="w-8 h-8 rounded-full bg-rose-500 text-white flex items-center justify-center shrink-0 mt-0.5">
             <AlertCircle className="w-5 h-5" />
           </div>
@@ -307,8 +335,8 @@ export const TodayDosesPage = () => {
             </p>
           </div>
           <button
-            onClick={() => handleTakeDose(missedDose._id)}
-            className="text-xs font-bold text-rose-800 underline shrink-0 mt-1"
+            onClick={() => handleTakeDose(missedDose._id || missedDose.id)}
+            className="text-xs font-bold text-rose-800 underline shrink-0 mt-1 hover:text-rose-950"
           >
             Mark Taken
           </button>

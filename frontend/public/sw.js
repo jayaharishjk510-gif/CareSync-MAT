@@ -1,5 +1,5 @@
-const CACHE_NAME = 'caresync-v4';
-const API_CACHE_NAME = 'caresync-api-v4';
+const CACHE_NAME = 'caresync-v5';
+const API_CACHE_NAME = 'caresync-api-v5';
 
 const STATIC_ASSETS = [
   '/',

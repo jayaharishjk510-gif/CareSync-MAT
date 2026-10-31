@@ -16,14 +16,14 @@ import {
   Loader2,
   Trash2,
   Save,
-  Clock
+  Clock,
+  Package
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { apiClient } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
 import { Modal } from '../components/common/Modal';
-import { LoadingSpinner } from '../components/common/LoadingSpinner';
 
 export const CaregiversPage = () => {
   const { user, isPatient, isCaregiver } = useAuth();
@@ -48,14 +48,16 @@ export const CaregiversPage = () => {
 
   const fetchData = async () => {
     try {
-      setLoading(true);
       if (isPatient) {
         const [linkedRes, notifRes] = await Promise.all([
           apiClient('/caregivers/linked'),
-          apiClient('/notifications'),
+          apiClient('/notifications?limit=5'),
         ]);
         setCaregivers(linkedRes.data || []);
-        setNotifications((notifRes.data || []).slice(0, 5));
+        const rawNotifs = Array.isArray(notifRes.data)
+          ? notifRes.data
+          : notifRes.data?.notifications || [];
+        setNotifications(rawNotifs.slice(0, 5));
       } else {
         const [invRes, linkedPatientsRes] = await Promise.all([
           apiClient('/caregivers/invitations'),
@@ -151,7 +153,14 @@ export const CaregiversPage = () => {
   };
 
   if (loading) {
-    return <LoadingSpinner fullPage label="Loading caregiver network..." />;
+    return (
+      <div className="space-y-4 animate-pulse">
+        <div className="h-28 rounded-3xl bg-blue-100/70" />
+        <div className="h-6 w-36 bg-slate-200 rounded-lg" />
+        <div className="h-20 bg-white rounded-2xl border border-slate-100" />
+        <div className="h-20 bg-white rounded-2xl border border-slate-100" />
+      </div>
+    );
   }
 
   return (
@@ -167,9 +176,9 @@ export const CaregiversPage = () => {
       </div>
 
       {/* 2. Hero Card: "Your Care Network" (Sample Match) */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-blue-100 via-blue-150 to-blue-200 p-6 border border-blue-200/50 shadow-sm flex items-center justify-between">
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-blue-100 via-blue-150 to-blue-200 p-5 sm:p-6 border border-blue-200/50 shadow-xs flex items-center justify-between">
         <div className="space-y-1 z-10 max-w-xs">
-          <h2 className="text-base font-extrabold text-[#172554] tracking-tight">
+          <h2 className="text-base sm:text-lg font-extrabold text-[#172554] tracking-tight">
             Your Care Network
           </h2>
           <p className="text-xs text-slate-600 font-medium leading-relaxed">
@@ -178,7 +187,7 @@ export const CaregiversPage = () => {
         </div>
 
         {/* Family Avatars Graphic */}
-        <div className="relative shrink-0 ml-4 hidden xs:flex items-center -space-x-2">
+        <div className="relative shrink-0 ml-3 hidden xs:flex items-center -space-x-2">
           <div className="w-10 h-10 rounded-full bg-blue-400 border-2 border-white flex items-center justify-center text-white text-xs font-bold shadow-xs">
             👴
           </div>
@@ -236,7 +245,7 @@ export const CaregiversPage = () => {
           {isPatient && (
             <button
               onClick={() => setInviteModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#2563EB] text-xs font-bold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#2563EB] text-xs font-bold transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
               Add Caregiver
@@ -254,9 +263,9 @@ export const CaregiversPage = () => {
           <div className="space-y-2.5">
             {caregivers.map((cg, index) => {
               const cgUser = cg.caregiverId || {};
-              const name = cgUser.name || (index === 0 ? 'Amma' : index === 1 ? 'Appa' : cg.invitedEmail);
+              const name = cgUser.name || (index === 0 ? 'Amma' : index === 1 ? 'Appa' : cg.invitedEmail?.split('@')[0]);
               const phone = cgUser.phone || (index === 0 ? '+91 98765 43210' : index === 1 ? '+91 87654 32109' : '+91 90000 00000');
-              const avatarBg = index % 2 === 0 ? 'bg-pink-100 text-pink-700' : 'bg-blue-100 text-blue-700';
+              const avatarBg = index % 2 === 0 ? 'bg-pink-100 text-pink-700' : 'bg-blue-100 text-[#2563EB]';
 
               return (
                 <div
@@ -269,12 +278,12 @@ export const CaregiversPage = () => {
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     {/* Caregiver Avatar */}
-                    <div className={`w-12 h-12 rounded-full ${avatarBg} font-bold text-sm flex items-center justify-center shrink-0 border border-white shadow-xs`}>
+                    <div className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full ${avatarBg} font-bold text-sm flex items-center justify-center shrink-0 border border-white shadow-xs`}>
                       {name.charAt(0).toUpperCase()}
                     </div>
 
                     <div className="min-w-0 space-y-1">
-                      <h4 className="font-extrabold text-sm text-[#172554] truncate group-hover:text-[#2563EB] transition-colors">
+                      <h4 className="font-extrabold text-xs sm:text-sm text-[#172554] truncate group-hover:text-[#2563EB] transition-colors">
                         {name}
                       </h4>
                       <p className="text-[11px] text-slate-400 font-medium">
@@ -310,7 +319,7 @@ export const CaregiversPage = () => {
         )}
       </div>
 
-      {/* 4. "Recent Notifications" Section (Sample Match) */}
+      {/* 4. "Recent Notifications" Section (Sample Match with Dynamic Data Support) */}
       <div className="space-y-3 pt-1">
         <div className="flex items-center justify-between px-1">
           <h3 className="text-base font-extrabold text-[#172554] tracking-tight">
@@ -326,59 +335,113 @@ export const CaregiversPage = () => {
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-100 shadow-xs divide-y divide-slate-100 overflow-hidden">
-          {/* Item 1: Missed Dose Alert (Red Icon) */}
-          <div className="p-3.5 flex items-start gap-3 hover:bg-slate-50/60 transition-colors">
-            <div className="w-8 h-8 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0 mt-0.5">
-              <AlertCircle className="w-4 h-4" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between">
-                <h4 className="font-extrabold text-xs text-[#172554]">
-                  Missed Dose Alert
-                </h4>
-                <span className="text-[10px] text-slate-400">10:00 AM</span>
-              </div>
-              <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                Vitamin D 1000 IU was not taken on time. Notification sent to connected family members.
-              </p>
-            </div>
-          </div>
+          {notifications.length > 0 ? (
+            notifications.map((notif) => {
+              const isMissed = notif.type === 'missed_dose' || notif.type === 'missed';
+              const isTaken = notif.type === 'dose_taken' || notif.type === 'taken';
+              const isStock = notif.type === 'low_stock';
+              const timeDisplay = notif.createdAt
+                ? new Date(notif.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+                : 'Just now';
 
-          {/* Item 2: Dose Taken (Green Icon) */}
-          <div className="p-3.5 flex items-start gap-3 hover:bg-slate-50/60 transition-colors">
-            <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
-              <CheckCircle2 className="w-4 h-4" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between">
-                <h4 className="font-extrabold text-xs text-[#172554]">
-                  Dose Taken
-                </h4>
-                <span className="text-[10px] text-slate-400">9:02 AM</span>
+              return (
+                <div key={notif._id || notif.id} className="p-3.5 flex items-start gap-3 hover:bg-slate-50/60 transition-colors">
+                  <div
+                    className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+                      isMissed
+                        ? 'bg-rose-100 text-rose-600'
+                        : isTaken
+                        ? 'bg-emerald-100 text-emerald-600'
+                        : isStock
+                        ? 'bg-amber-100 text-amber-600'
+                        : 'bg-blue-100 text-[#2563EB]'
+                    }`}
+                  >
+                    {isMissed ? (
+                      <AlertCircle className="w-4 h-4" />
+                    ) : isTaken ? (
+                      <CheckCircle2 className="w-4 h-4" />
+                    ) : isStock ? (
+                      <Package className="w-4 h-4" />
+                    ) : (
+                      <Calendar className="w-4 h-4" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between">
+                      <h4 className="font-extrabold text-xs text-[#172554] truncate">
+                        {isMissed
+                          ? 'Missed Dose Alert'
+                          : isTaken
+                          ? 'Dose Taken'
+                          : isStock
+                          ? 'Low Stock Notice'
+                          : 'Care Network Update'}
+                      </h4>
+                      <span className="text-[10px] text-slate-400 shrink-0 ml-2">{timeDisplay}</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                      {notif.message}
+                    </p>
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            // Default sample feed if no dynamic notifications exist yet
+            <>
+              <div className="p-3.5 flex items-start gap-3 hover:bg-slate-50/60 transition-colors">
+                <div className="w-8 h-8 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0 mt-0.5">
+                  <AlertCircle className="w-4 h-4" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-extrabold text-xs text-[#172554]">
+                      Missed Dose Alert
+                    </h4>
+                    <span className="text-[10px] text-slate-400">10:00 AM</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                    Vitamin D 1000 IU was not taken by Harish. Notification sent to Amma and Appa.
+                  </p>
+                </div>
               </div>
-              <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                Paracetamol 500mg confirmed as taken. Adherence status automatically updated.
-              </p>
-            </div>
-          </div>
 
-          {/* Item 3: Weekly Report (Blue Calendar Icon) */}
-          <div className="p-3.5 flex items-start gap-3 hover:bg-slate-50/60 transition-colors">
-            <div className="w-8 h-8 rounded-full bg-blue-100 text-[#2563EB] flex items-center justify-center shrink-0 mt-0.5">
-              <Calendar className="w-4 h-4" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between">
-                <h4 className="font-extrabold text-xs text-[#172554]">
-                  Weekly Report
-                </h4>
-                <span className="text-[10px] text-slate-400">Mon, 8:00 AM</span>
+              <div className="p-3.5 flex items-start gap-3 hover:bg-slate-50/60 transition-colors">
+                <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
+                  <CheckCircle2 className="w-4 h-4" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-extrabold text-xs text-[#172554]">
+                      Dose Taken
+                    </h4>
+                    <span className="text-[10px] text-slate-400">9:02 AM</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                    Paracetamol 500mg taken by Harish. Update shared with Amma.
+                  </p>
+                </div>
               </div>
-              <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                Weekly adherence report calculated and synced with your care network.
-              </p>
-            </div>
-          </div>
+
+              <div className="p-3.5 flex items-start gap-3 hover:bg-slate-50/60 transition-colors">
+                <div className="w-8 h-8 rounded-full bg-blue-100 text-[#2563EB] flex items-center justify-center shrink-0 mt-0.5">
+                  <Calendar className="w-4 h-4" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-extrabold text-xs text-[#172554]">
+                      Weekly Report
+                    </h4>
+                    <span className="text-[10px] text-slate-400">Mon, 8:00 AM</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                    Weekly adherence report (Apr 14 - Apr 20) sent to Amma and Appa.
+                  </p>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -472,7 +535,7 @@ export const CaregiversPage = () => {
             <button
               type="submit"
               disabled={inviting}
-              className="px-5 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold shadow-sm transition-all flex items-center gap-2"
+              className="px-5 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-all flex items-center gap-2"
             >
               {inviting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Send Invitation'}
             </button>
@@ -512,7 +575,7 @@ export const CaregiversPage = () => {
 
             {/* Permissions Checkboxes */}
             <div className="space-y-2 pt-1">
-              <label className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-slate-100">
+              <label className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-slate-100 cursor-pointer">
                 <span className="font-semibold text-slate-700">View Today's Schedules & Doses</span>
                 <input
                   type="checkbox"
@@ -523,11 +586,11 @@ export const CaregiversPage = () => {
                       permissions: { ...prev.permissions, viewSchedules: e.target.checked }
                     }))
                   }
-                  className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                  className="w-4 h-4 rounded text-[#2563EB] focus:ring-blue-500"
                 />
               </label>
 
-              <label className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-slate-100">
+              <label className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-slate-100 cursor-pointer">
                 <span className="font-semibold text-slate-700">Receive Missed Dose Alerts (SMS & Email)</span>
                 <input
                   type="checkbox"
@@ -538,11 +601,11 @@ export const CaregiversPage = () => {
                       permissions: { ...prev.permissions, receiveMissedDoseAlerts: e.target.checked }
                     }))
                   }
-                  className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                  className="w-4 h-4 rounded text-[#2563EB] focus:ring-blue-500"
                 />
               </label>
 
-              <label className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-slate-100">
+              <label className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-slate-100 cursor-pointer">
                 <span className="font-semibold text-slate-700">Receive Low-Stock Pharmacy Alerts</span>
                 <input
                   type="checkbox"
@@ -553,7 +616,7 @@ export const CaregiversPage = () => {
                       permissions: { ...prev.permissions, receiveLowStockAlerts: e.target.checked }
                     }))
                   }
-                  className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                  className="w-4 h-4 rounded text-[#2563EB] focus:ring-blue-500"
                 />
               </label>
             </div>
@@ -581,7 +644,7 @@ export const CaregiversPage = () => {
                   type="button"
                   onClick={handleSaveConsent}
                   disabled={savingConsent}
-                  className="px-4 py-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold shadow-xs flex items-center gap-1.5"
+                  className="px-4 py-1.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white font-bold shadow-xs flex items-center gap-1.5"
                 >
                   {savingConsent ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Save Changes'}
                 </button>

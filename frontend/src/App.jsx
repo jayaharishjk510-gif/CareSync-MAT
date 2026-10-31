@@ -1,26 +1,38 @@
-import React from 'react';
+import React, { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { Layout } from './components/common/Layout';
 import { PwaInstallPrompt } from './components/common/PwaInstallPrompt';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { PageSkeletonLoader } from './components/common/PageSkeletonLoader';
 
-// Pages
-import { LandingPage } from './pages/LandingPage';
-import { LoginPage } from './pages/LoginPage';
-import { RegisterPage } from './pages/RegisterPage';
-import { PatientDashboard } from './pages/PatientDashboard';
-import { MedicationsPage } from './pages/MedicationsPage';
-import { MedicationFormPage } from './pages/MedicationFormPage';
-import { SchedulesPage } from './pages/SchedulesPage';
-import { TodayDosesPage } from './pages/TodayDosesPage';
-import { DoseHistoryPage } from './pages/DoseHistoryPage';
-import { StockManagementPage } from './pages/StockManagementPage';
-import { CaregiversPage } from './pages/CaregiversPage';
-import { CaregiverDashboard } from './pages/CaregiverDashboard';
-import { NotificationHistoryPage } from './pages/NotificationHistoryPage';
-import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
+// Route-level code-splitting with React.lazy
+const LandingPage = lazy(() => import('./pages/LandingPage').then(m => ({ default: m.LandingPage })));
+const LoginPage = lazy(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })));
+const RegisterPage = lazy(() => import('./pages/RegisterPage').then(m => ({ default: m.RegisterPage })));
+const PatientDashboard = lazy(() => import('./pages/PatientDashboard').then(m => ({ default: m.PatientDashboard })));
+const MedicationsPage = lazy(() => import('./pages/MedicationsPage').then(m => ({ default: m.MedicationsPage })));
+const MedicationFormPage = lazy(() => import('./pages/MedicationFormPage').then(m => ({ default: m.MedicationFormPage })));
+const SchedulesPage = lazy(() => import('./pages/SchedulesPage').then(m => ({ default: m.SchedulesPage })));
+const TodayDosesPage = lazy(() => import('./pages/TodayDosesPage').then(m => ({ default: m.TodayDosesPage })));
+const DoseHistoryPage = lazy(() => import('./pages/DoseHistoryPage').then(m => ({ default: m.DoseHistoryPage })));
+const StockManagementPage = lazy(() => import('./pages/StockManagementPage').then(m => ({ default: m.StockManagementPage })));
+const CaregiversPage = lazy(() => import('./pages/CaregiversPage').then(m => ({ default: m.CaregiversPage })));
+const CaregiverDashboard = lazy(() => import('./pages/CaregiverDashboard').then(m => ({ default: m.CaregiverDashboard })));
+const NotificationHistoryPage = lazy(() => import('./pages/NotificationHistoryPage').then(m => ({ default: m.NotificationHistoryPage })));
+const ProfileSettingsPage = lazy(() => import('./pages/ProfileSettingsPage').then(m => ({ default: m.ProfileSettingsPage })));
+
+// Prefetch core chunks on idle so tab changes are instant
+const prefetchCorePages = () => {
+  if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+    window.requestIdleCallback(() => {
+      import('./pages/TodayDosesPage');
+      import('./pages/CaregiversPage');
+      import('./pages/DoseHistoryPage');
+    });
+  }
+};
 
 // Smart root redirector based on authenticated user's role
 const RoleRedirect = () => {
@@ -31,48 +43,54 @@ const RoleRedirect = () => {
 };
 
 export const App = () => {
+  useEffect(() => {
+    prefetchCorePages();
+  }, []);
+
   return (
     <ErrorBoundary>
       <AuthProvider>
         <NotificationProvider>
           <BrowserRouter>
             <PwaInstallPrompt />
-            <Routes>
-              {/* Public routes */}
-              <Route path="/" element={<LandingPage />} />
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/register" element={<RegisterPage />} />
+            <Suspense fallback={<div className="min-h-screen bg-[#F8FAFC] p-4 flex items-center justify-center"><PageSkeletonLoader /></div>}>
+              <Routes>
+                {/* Public routes */}
+                <Route path="/" element={<LandingPage />} />
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/register" element={<RegisterPage />} />
 
-              {/* Protected routes within persistent Layout */}
-              <Route element={<Layout />}>
-                <Route path="/home" element={<RoleRedirect />} />
-                <Route path="/dashboard" element={<PatientDashboard />} />
-                <Route path="/caregiver-dashboard" element={<CaregiverDashboard />} />
+                {/* Protected routes within persistent Layout */}
+                <Route element={<Layout />}>
+                  <Route path="/home" element={<RoleRedirect />} />
+                  <Route path="/dashboard" element={<PatientDashboard />} />
+                  <Route path="/caregiver-dashboard" element={<CaregiverDashboard />} />
 
-                {/* Medication & Schedule management */}
-                <Route path="/medications" element={<MedicationsPage />} />
-                <Route path="/medications/new" element={<MedicationFormPage />} />
-                <Route path="/medications/:id/edit" element={<MedicationFormPage />} />
-                <Route path="/schedules" element={<SchedulesPage />} />
+                  {/* Medication & Schedule management */}
+                  <Route path="/medications" element={<MedicationsPage />} />
+                  <Route path="/medications/new" element={<MedicationFormPage />} />
+                  <Route path="/medications/:id/edit" element={<MedicationFormPage />} />
+                  <Route path="/schedules" element={<SchedulesPage />} />
 
-                {/* Dose adherence */}
-                <Route path="/today" element={<TodayDosesPage />} />
-                <Route path="/history" element={<DoseHistoryPage />} />
+                  {/* Dose adherence */}
+                  <Route path="/today" element={<TodayDosesPage />} />
+                  <Route path="/history" element={<DoseHistoryPage />} />
 
-                {/* Stock inventory */}
-                <Route path="/stock" element={<StockManagementPage />} />
+                  {/* Stock inventory */}
+                  <Route path="/stock" element={<StockManagementPage />} />
 
-                {/* Caregiver network & consent */}
-                <Route path="/caregivers" element={<CaregiversPage />} />
+                  {/* Caregiver network & consent */}
+                  <Route path="/caregivers" element={<CaregiversPage />} />
 
-                {/* Audit logs & profile */}
-                <Route path="/notifications" element={<NotificationHistoryPage />} />
-                <Route path="/profile" element={<ProfileSettingsPage />} />
-              </Route>
+                  {/* Audit logs & profile */}
+                  <Route path="/notifications" element={<NotificationHistoryPage />} />
+                  <Route path="/profile" element={<ProfileSettingsPage />} />
+                </Route>
 
-              {/* Fallback */}
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
+                {/* Fallback */}
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </Suspense>
           </BrowserRouter>
         </NotificationProvider>
       </AuthProvider>

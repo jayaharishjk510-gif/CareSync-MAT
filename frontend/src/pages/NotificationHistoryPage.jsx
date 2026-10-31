@@ -50,7 +50,7 @@ export const NotificationHistoryPage = () => {
     try {
       await apiClient(`/notifications/${id}/read`, { method: 'PATCH' });
       setNotifications((prev) =>
-        prev.map((n) => (n._id === id ? { ...n, read: true } : n))
+        prev.map((n) => (n._id === id || n.id === id ? { ...n, isRead: true, read: true } : n))
       );
       setUnreadCount((c) => Math.max(0, c - 1));
       showToast('Marked as read', 'success');
@@ -134,16 +134,18 @@ export const NotificationHistoryPage = () => {
       ) : (
         <div className="p-6 rounded-3xl bg-white border border-slate-100 shadow-sm space-y-3">
           {notifications.map((item) => {
-            const isMissed = item.type === 'missed_dose';
+            const isUnread = !item.isRead && !item.read;
+            const isMissed = item.type === 'missed_dose' || item.type === 'missed';
             const isStock = item.type === 'low_stock';
             const isInv = item.type === 'invitation';
+            const timestamp = item.createdAt || item.sentAt || new Date().toISOString();
 
             return (
               <div
-                key={item._id}
+                key={item._id || item.id}
                 className={`p-4 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                  !item.read
-                    ? 'bg-teal-50/40 border-teal-200'
+                  isUnread
+                    ? 'bg-blue-50/50 border-blue-200'
                     : 'bg-white border-slate-100 hover:bg-slate-50/50'
                 }`}
               >
@@ -155,8 +157,8 @@ export const NotificationHistoryPage = () => {
                         : isStock
                         ? 'bg-amber-100 text-amber-700'
                         : isInv
-                        ? 'bg-blue-100 text-blue-700'
-                        : 'bg-teal-100 text-teal-700'
+                        ? 'bg-blue-100 text-[#2563EB]'
+                        : 'bg-emerald-100 text-emerald-700'
                     }`}
                   >
                     {isMissed ? (
@@ -183,10 +185,10 @@ export const NotificationHistoryPage = () => {
                         ) : (
                           <Bell className="w-3 h-3" />
                         )}
-                        {item.channel.toUpperCase()}
+                        {(item.channel || 'IN_APP').toUpperCase()}
                       </span>
                       <Badge variant={item.status === 'delivered' ? 'taken' : 'pending'}>
-                        {item.status.toUpperCase()}
+                        {(item.status || 'DELIVERED').toUpperCase()}
                       </Badge>
                     </div>
 
@@ -195,10 +197,10 @@ export const NotificationHistoryPage = () => {
                     </p>
 
                     <div className="mt-1 text-xs text-slate-400 flex items-center gap-2">
-                      <span>{new Date(item.sentAt).toLocaleDateString()}</span>
+                      <span>{new Date(timestamp).toLocaleDateString()}</span>
                       <span>•</span>
                       <span>
-                        {new Date(item.sentAt).toLocaleTimeString([], {
+                        {new Date(timestamp).toLocaleTimeString([], {
                           hour: '2-digit',
                           minute: '2-digit',
                         })}
@@ -214,9 +216,9 @@ export const NotificationHistoryPage = () => {
                 </div>
 
                 <div className="flex items-center justify-end">
-                  {!item.read && (
+                  {isUnread && (
                     <button
-                      onClick={() => handleMarkAsRead(item._id)}
+                      onClick={() => handleMarkAsRead(item._id || item.id)}
                       className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-600 text-xs font-semibold flex items-center gap-1"
                     >
                       <Check className="w-3.5 h-3.5" />

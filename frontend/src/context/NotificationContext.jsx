@@ -5,7 +5,7 @@ import { useAuth } from './AuthContext';
 const NotificationContext = createContext(null);
 
 export const NotificationProvider = ({ children }) => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [toasts, setToasts] = useState([]);
@@ -19,27 +19,38 @@ export const NotificationProvider = ({ children }) => {
   }, []);
 
   const fetchNotifications = useCallback(async () => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || !user) return;
     try {
       const res = await apiClient('/notifications?limit=15');
-      setNotifications(res.data.notifications || []);
-      setUnreadCount(res.data.unreadCount || 0);
+      let list = [];
+      let count = 0;
+
+      if (Array.isArray(res.data)) {
+        list = res.data;
+        count = list.filter((n) => !n.isRead).length;
+      } else if (res.data?.notifications) {
+        list = res.data.notifications;
+        count = res.data.unreadCount ?? list.filter((n) => !n.isRead).length;
+      }
+
+      setNotifications(list);
+      setUnreadCount(count);
     } catch (err) {
-      // silent background failure
+      // background silent resilience
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, user]);
 
   useEffect(() => {
     fetchNotifications();
-    const interval = setInterval(fetchNotifications, 30000); // Poll every 30s
+    const interval = setInterval(fetchNotifications, 20000); // Poll every 20s
     return () => clearInterval(interval);
   }, [fetchNotifications]);
 
   const markAsRead = async (id) => {
     try {
-      await apiClient(`/notifications/${id}/read`, { method: 'PATCH' });
+      await apiClient(`/notifications/${id}/read`, { method: 'PUT' });
       setNotifications((prev) =>
-        prev.map((n) => (n._id === id ? { ...n, read: true } : n))
+        prev.map((n) => (n._id === id || n.id === id ? { ...n, isRead: true } : n))
       );
       setUnreadCount((prev) => Math.max(0, prev - 1));
     } catch (err) {
@@ -49,8 +60,8 @@ export const NotificationProvider = ({ children }) => {
 
   const markAllAsRead = async () => {
     try {
-      await apiClient('/notifications/mark-all-read', { method: 'POST' });
-      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      await apiClient('/notifications/read-all', { method: 'PUT' });
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
       setUnreadCount(0);
       showToast('All notifications marked as read', 'success');
     } catch (err) {
@@ -71,16 +82,16 @@ export const NotificationProvider = ({ children }) => {
     >
       {children}
       {/* Toast notifications container */}
-      <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none">
+      <div className="fixed bottom-20 right-4 sm:right-6 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-full">
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-sm font-medium transition-all transform duration-300 animate-slide-up flex items-center gap-2 ${
+            className={`pointer-events-auto px-4 py-3 rounded-2xl shadow-lg border text-xs sm:text-sm font-semibold transition-all transform duration-300 animate-slide-up flex items-center gap-2 ${
               toast.type === 'success'
                 ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                 : toast.type === 'error'
                 ? 'bg-rose-50 text-rose-800 border-rose-200'
-                : 'bg-white text-slate-800 border-slate-200'
+                : 'bg-white text-slate-800 border-slate-200 shadow-slate-900/10'
             }`}
           >
             <span>{toast.message}</span>
