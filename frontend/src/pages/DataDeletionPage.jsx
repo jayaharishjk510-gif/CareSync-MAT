@@ -183,7 +183,6 @@ export const DataDeletionPage = () => {
               <label className="flex items-start gap-2.5 p-3 rounded-2xl bg-rose-50/50 border border-rose-200 cursor-pointer">
                 <input
                   type="checkbox"
-                  required
                   checked={confirmed}
                   onChange={(e) => setConfirmed(e.target.checked)}
                   className="mt-0.5 w-4 h-4 rounded text-rose-600 focus:ring-rose-500 border-slate-300"

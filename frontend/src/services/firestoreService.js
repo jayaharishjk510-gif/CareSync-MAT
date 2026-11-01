@@ -1059,7 +1059,7 @@ export const submitDataDeletionRequest = async ({ email, reason = '', userId = n
   const request = {
     _id: ref.id,
     id: ref.id,
-    userId,
+    userId: userId || null,
     email: (email || '').toLowerCase().trim(),
     reason: reason || 'User requested full account and health data deletion.',
     status: 'pending',

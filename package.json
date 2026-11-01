@@ -9,7 +9,8 @@
     "start:backend": "cd backend && npm start",
     "dev:backend": "cd backend && npm run dev",
     "dev:frontend": "cd frontend && npm run dev",
-    "build:frontend": "cd frontend && npm run build"
+    "build:frontend": "cd frontend && npm run build",
+    "test:e2e": "cd frontend && npm run test:e2e"
   },
   "keywords": [
     "medication-tracker",

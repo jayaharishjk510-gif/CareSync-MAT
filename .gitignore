@@ -25,3 +25,9 @@ yarn-error.log*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Playwright Test Outputs
+playwright-report/
+test-results/
+frontend/playwright-report/
+frontend/test-results/
