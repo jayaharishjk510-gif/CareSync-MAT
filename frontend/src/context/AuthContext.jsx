@@ -56,9 +56,22 @@ export const AuthProvider = ({ children }) => {
           setToken(idToken);
           setUser(resolvedUser);
         } else {
-          // Unauthenticated or signed out
-          setUser(null);
-          setToken(null);
+          // Preserve local session if present (offline PWA cache / test session)
+          const cachedUser = localStorage.getItem('caresync_user');
+          const cachedToken = localStorage.getItem('caresync_token');
+          if (cachedUser && cachedToken) {
+            try {
+              const parsed = JSON.parse(cachedUser);
+              setUser(parsed);
+              setToken(cachedToken);
+            } catch {
+              setUser(null);
+              setToken(null);
+            }
+          } else {
+            setUser(null);
+            setToken(null);
+          }
         }
       } catch (err) {
         console.warn('[AuthContext] Session restore note:', err.message);

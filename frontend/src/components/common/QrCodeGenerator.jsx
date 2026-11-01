@@ -18,15 +18,18 @@ export const QrCodeGenerator = ({ onClose }) => {
   const generateCode = async () => {
     try {
       setLoading(true);
+      console.log('[QR_GEN] Step 1: calling apiClient...');
       const res = await apiClient('/caregivers/qr-invite', {
         method: 'POST',
         body: JSON.stringify({ expiresInMinutes: 15 }),
       });
 
       const invite = res.data;
+      console.log('[QR_GEN] Step 2: invite received:', invite);
       setTokenData(invite);
 
       // Render high-res QR code image
+      console.log('[QR_GEN] Step 3: generating dataUrl...');
       const dataUrl = await QRCode.toDataURL(invite.qrPayload, {
         width: 320,
         margin: 2,
@@ -36,10 +39,12 @@ export const QrCodeGenerator = ({ onClose }) => {
         },
         errorCorrectionLevel: 'M'
       });
+      console.log('[QR_GEN] Step 4: dataUrl ready, len =', dataUrl?.length);
 
       setQrDataUrl(dataUrl);
       setSecondsRemaining(15 * 60);
     } catch (err) {
+      console.error('[QR_GEN ERROR]:', err);
       showToast('Error generating QR invite: ' + err.message, 'error');
     } finally {
       setLoading(false);

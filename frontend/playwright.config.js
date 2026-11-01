@@ -11,6 +11,7 @@ export default defineConfig({
     baseURL: process.env.BASE_URL || 'https://caresync-mat.web.app',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
+    serviceWorkers: 'block',
     viewport: { width: 1280, height: 720 },
   },
   projects: [

@@ -98,6 +98,7 @@ export const LinkedAccountsPage = () => {
         {/* Action button based on role */}
         {isPatient ? (
           <button
+            type="button"
             onClick={() => setQrModalOpen(true)}
             className="px-3.5 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-all flex items-center gap-1.5 shrink-0"
           >
@@ -106,6 +107,7 @@ export const LinkedAccountsPage = () => {
           </button>
         ) : (
           <button
+            type="button"
             onClick={() => setScanModalOpen(true)}
             className="px-3.5 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-all flex items-center gap-1.5 shrink-0"
           >
@@ -157,6 +159,7 @@ export const LinkedAccountsPage = () => {
             <div className="pt-2">
               {isPatient ? (
                 <button
+                  type="button"
                   onClick={() => setQrModalOpen(true)}
                   className="px-4 py-2 rounded-xl bg-[#2563EB] text-white font-bold text-xs shadow-xs hover:bg-blue-700"
                 >
@@ -164,6 +167,7 @@ export const LinkedAccountsPage = () => {
                 </button>
               ) : (
                 <button
+                  type="button"
                   onClick={() => setScanModalOpen(true)}
                   className="px-4 py-2 rounded-xl bg-[#2563EB] text-white font-bold text-xs shadow-xs hover:bg-blue-700"
                 >
