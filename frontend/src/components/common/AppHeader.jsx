@@ -3,6 +3,7 @@ import { Bell, CheckCircle2, AlertCircle, X, ExternalLink } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { Link } from 'react-router-dom';
+import { BrandLogo } from './BrandLogo';
 
 export const AppHeader = () => {
   const { user } = useAuth();
@@ -14,20 +15,8 @@ export const AppHeader = () => {
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-blue-100/60 transition-all">
         <div className="max-w-md sm:max-w-xl md:max-w-2xl mx-auto px-4 h-16 flex items-center justify-between">
           {/* Logo & Brand title */}
-          <Link to="/" className="flex items-center gap-2.5 group">
-            <img
-              src="/logo-emblem.png"
-              alt="CareSync"
-              className="w-9 h-9 rounded-xl object-contain border border-blue-100 bg-white p-0.5 shadow-xs group-hover:scale-105 transition-transform"
-            />
-            <div className="flex flex-col">
-              <span className="font-extrabold text-base text-[#172554] tracking-tight leading-tight">
-                CareSync
-              </span>
-              <span className="text-[10px] font-semibold text-[#2563EB] tracking-wide leading-none">
-                & CareLink
-              </span>
-            </div>
+          <Link to="/" className="group hover:opacity-95 transition-opacity">
+            <BrandLogo size="md" className="group-hover:scale-105 transition-transform" />
           </Link>
 
           {/* Right Action: Notifications & Avatar */}

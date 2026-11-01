@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { HeartPulse, Mail, Lock, User, Phone, ArrowRight, Loader2, Check, AlertCircle } from 'lucide-react';
+import { Mail, Lock, User, Phone, ArrowRight, Loader2, Check, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
 import { DobPicker } from '../components/common/DobPicker';
+import { BrandLogo } from '../components/common/BrandLogo';
 
 export const RegisterPage = () => {
   const { register, loginWithGoogle, authError } = useAuth();
@@ -16,7 +17,6 @@ export const RegisterPage = () => {
   const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
-  const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [timeZone, setTimeZone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -25,11 +25,6 @@ export const RegisterPage = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-
-    if (!agreedToTerms) {
-      setError('You must agree to the Terms & Conditions and Privacy Policy to create an account.');
-      return;
-    }
 
     if (password.length < 6) {
       setError('Password must be at least 6 characters long.');
@@ -60,11 +55,6 @@ export const RegisterPage = () => {
 
   const handleGoogleSignUp = async () => {
     setError('');
-    if (!agreedToTerms) {
-      setError('Please agree to the Terms & Conditions and Privacy Policy before continuing with Google.');
-      return;
-    }
-
     setGoogleLoading(true);
     try {
       const user = await loginWithGoogle(role);
@@ -82,9 +72,7 @@ export const RegisterPage = () => {
       <div className="max-w-lg w-full bg-white rounded-3xl p-6 sm:p-8 border border-blue-100 shadow-xl shadow-blue-500/5">
         {/* Brand header */}
         <div className="text-center mb-5">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#2563EB] to-[#60A5FA] flex items-center justify-center text-white mx-auto shadow-md shadow-blue-500/20 mb-3">
-            <HeartPulse className="w-7 h-7" />
-          </div>
+          <BrandLogo size="lg" showText={false} className="justify-center mb-3" />
           <h2 className="text-2xl font-black text-[#172554] tracking-tight">Create CareSync Account</h2>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">Select your role to get started</p>
         </div>
@@ -232,7 +220,7 @@ export const RegisterPage = () => {
             </div>
           </div>
 
-          {/* Date of Birth Picker (for Patient) */}
+          {/* Date of Birth Picker (Native Date Picker for Patient) */}
           {role === 'patient' && (
             <div className="pt-1">
               <DobPicker
@@ -243,45 +231,33 @@ export const RegisterPage = () => {
             </div>
           )}
 
-          {/* Required Terms & Conditions Checkbox */}
-          <div className="pt-2">
-            <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-blue-50/50 border border-blue-100">
-              <input
-                type="checkbox"
-                id="terms-checkbox"
-                required
-                checked={agreedToTerms}
-                onChange={(e) => setAgreedToTerms(e.target.checked)}
-                className="mt-0.5 w-4 h-4 rounded text-[#2563EB] focus:ring-blue-500 border-slate-300 cursor-pointer"
-              />
-              <label htmlFor="terms-checkbox" className="text-xs text-slate-600 leading-snug cursor-pointer">
-                I agree to the{' '}
-                <Link to="/terms" target="_blank" className="font-bold text-[#2563EB] hover:underline">
-                  Terms & Conditions
-                </Link>{' '}
-                and acknowledge the{' '}
-                <Link to="/privacy" target="_blank" className="font-bold text-[#2563EB] hover:underline">
-                  Privacy Policy
-                </Link>
-                .
-              </label>
-            </div>
-          </div>
-
           <button
             type="submit"
             disabled={loading || googleLoading}
-            className="w-full py-3 rounded-2xl bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50 mt-2 active:scale-[0.99]"
+            className="w-full py-3 rounded-2xl bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50 mt-4 active:scale-[0.99]"
           >
             {loading ? (
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
               <>
-                Create Account
+                Sign Up
                 <ArrowRight className="w-4 h-4" />
               </>
             )}
           </button>
+
+          {/* Implicit consent notice below Sign Up button */}
+          <p className="text-center text-xs text-slate-500 pt-2 leading-relaxed">
+            By clicking Sign Up, you agree to our{' '}
+            <Link to="/terms" target="_blank" className="font-bold text-[#2563EB] hover:underline">
+              Terms and Conditions
+            </Link>{' '}
+            and{' '}
+            <Link to="/privacy" target="_blank" className="font-bold text-[#2563EB] hover:underline">
+              Privacy Policy
+            </Link>
+            .
+          </p>
         </form>
 
         <div className="mt-5 text-center text-xs text-slate-500">

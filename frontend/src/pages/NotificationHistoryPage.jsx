@@ -127,7 +127,7 @@ export const NotificationHistoryPage = () => {
       {notifications.length === 0 ? (
         <EmptyState
           icon={Bell}
-          title="No notifications logged"
+          title="No notifications yet"
           description="Alerts triggered by due doses or caregiver events will appear here in chronological order."
         />
       ) : (

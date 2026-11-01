@@ -1,13 +1,12 @@
-const CACHE_NAME = 'caresync-v5';
-const API_CACHE_NAME = 'caresync-api-v5';
+const CACHE_NAME = 'caresync-v6';
+const API_CACHE_NAME = 'caresync-api-v6';
 
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/logo.jpg',
-  '/logo.png',
   '/logo-emblem.png',
+  '/logo.png',
   '/favicon.png',
   '/favicon.ico',
   '/icons/icon-192.png',

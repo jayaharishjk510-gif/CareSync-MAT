@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   User,
@@ -13,7 +13,9 @@ import {
   FileText,
   Trash2,
   ChevronRight,
-  ExternalLink
+  Pencil,
+  X,
+  Calendar
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
@@ -25,6 +27,7 @@ export const ProfileSettingsPage = () => {
   const { showToast } = useNotification();
   const navigate = useNavigate();
 
+  const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState(user?.name || '');
   const [phone, setPhone] = useState(user?.phone || '');
   const [timeZone, setTimeZone] = useState(user?.timeZone || 'UTC');
@@ -33,6 +36,25 @@ export const ProfileSettingsPage = () => {
   );
   const [saving, setSaving] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+
+  // Sync state when user prop changes
+  useEffect(() => {
+    if (user) {
+      setName(user.name || '');
+      setPhone(user.phone || '');
+      setTimeZone(user.timeZone || 'UTC');
+      setDateOfBirth(user.dateOfBirth ? user.dateOfBirth.split('T')[0] : '');
+    }
+  }, [user]);
+
+  const handleCancel = () => {
+    // Discard any unsaved changes and return to view mode
+    setName(user?.name || '');
+    setPhone(user?.phone || '');
+    setTimeZone(user?.timeZone || 'UTC');
+    setDateOfBirth(user?.dateOfBirth ? user.dateOfBirth.split('T')[0] : '');
+    setIsEditing(false);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -45,6 +67,7 @@ export const ProfileSettingsPage = () => {
         dateOfBirth: dateOfBirth || undefined,
       });
       showToast('Profile updated successfully', 'success');
+      setIsEditing(false);
     } catch (err) {
       showToast(err.message || 'Failed to update profile', 'error');
     } finally {
@@ -79,121 +102,209 @@ export const ProfileSettingsPage = () => {
 
       {/* Account Info Card */}
       <div className="p-5 sm:p-6 rounded-3xl bg-white border border-slate-100 shadow-xs space-y-5">
-        <div className="flex items-center gap-4 pb-5 border-b border-slate-100">
-          {user?.photoURL ? (
-            <img
-              src={user.photoURL}
-              alt={user.name || 'User'}
-              className="w-14 h-14 rounded-2xl object-cover border border-blue-200 shadow-xs"
-            />
-          ) : (
-            <div className="w-14 h-14 rounded-2xl bg-blue-100 text-[#2563EB] font-black text-xl flex items-center justify-center border border-blue-200">
-              {user?.name?.charAt(0)?.toUpperCase() || 'U'}
+        <div className="flex items-center justify-between gap-4 pb-5 border-b border-slate-100 flex-wrap">
+          <div className="flex items-center gap-4 min-w-0">
+            {user?.photoURL ? (
+              <img
+                src={user.photoURL}
+                alt={user.name || 'User'}
+                className="w-14 h-14 rounded-2xl object-cover border border-blue-200 shadow-xs shrink-0"
+              />
+            ) : (
+              <div className="w-14 h-14 rounded-2xl bg-blue-100 text-[#2563EB] font-black text-xl flex items-center justify-center border border-blue-200 shrink-0">
+                {user?.name?.charAt(0)?.toUpperCase() || 'U'}
+              </div>
+            )}
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-base font-extrabold text-[#172554] truncate">
+                  {user?.name || 'User'}
+                </h2>
+                <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-[#2563EB] text-[10px] font-bold uppercase tracking-wider border border-blue-100">
+                  {user?.role || 'Patient'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 truncate mt-0.5">{user?.email}</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Member since {formatDisplayDate(user?.createdAt || Date.now())}
+              </p>
             </div>
-          )}
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-base font-extrabold text-[#172554] truncate">
-                {user?.name || 'User'}
-              </h2>
-              <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-[#2563EB] text-[10px] font-bold uppercase tracking-wider border border-blue-100">
-                {user?.role || 'Patient'}
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 truncate mt-0.5">{user?.email}</p>
-            <p className="text-[11px] text-slate-400 mt-0.5">
-              Member since {formatDisplayDate(user?.createdAt || Date.now())}
-            </p>
           </div>
+
+          {/* Edit trigger button when in read-only view */}
+          {!isEditing && (
+            <button
+              type="button"
+              onClick={() => setIsEditing(true)}
+              className="px-4 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#2563EB] font-bold text-xs shadow-2xs transition-all flex items-center gap-1.5 shrink-0"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>Edit</span>
+            </button>
+          )}
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-              Full Name
-            </label>
-            <div className="relative">
-              <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#2563EB] text-slate-800"
-              />
-            </div>
-          </div>
+        {/* View-First Mode (Read-only text) */}
+        {!isEditing ? (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100/80">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                  Full Name
+                </span>
+                <div className="flex items-center gap-2 text-sm font-semibold text-[#172554]">
+                  <User className="w-4 h-4 text-slate-400 shrink-0" />
+                  <span>{user?.name || 'Not provided'}</span>
+                </div>
+              </div>
 
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-              Email Address (Account ID)
-            </label>
-            <div className="relative">
-              <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="email"
-                disabled
-                value={user?.email || ''}
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-500 text-sm cursor-not-allowed"
-              />
-            </div>
-          </div>
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100/80">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                  Email Address
+                </span>
+                <div className="flex items-center gap-2 text-sm font-semibold text-[#172554] truncate">
+                  <Mail className="w-4 h-4 text-slate-400 shrink-0" />
+                  <span className="truncate">{user?.email || 'Not provided'}</span>
+                </div>
+              </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                Phone Number
-              </label>
-              <div className="relative">
-                <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+91 98765 43210"
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#2563EB] text-slate-800"
-                />
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100/80">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                  Phone Number
+                </span>
+                <div className="flex items-center gap-2 text-sm font-semibold text-[#172554]">
+                  <Phone className="w-4 h-4 text-slate-400 shrink-0" />
+                  <span>{user?.phone || 'Not provided'}</span>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100/80">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                  Time Zone
+                </span>
+                <div className="flex items-center gap-2 text-sm font-semibold text-[#172554]">
+                  <Globe className="w-4 h-4 text-slate-400 shrink-0" />
+                  <span>{user?.timeZone || 'UTC'}</span>
+                </div>
               </div>
             </div>
 
+            {isPatient && (
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100/80">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                  Date of Birth
+                </span>
+                <div className="flex items-center gap-2 text-sm font-semibold text-[#172554]">
+                  <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
+                  <span>
+                    {user?.dateOfBirth ? formatDisplayDate(user.dateOfBirth) : 'Not provided'}
+                    {user?.dateOfBirth && (
+                      <span className="text-xs text-slate-400 font-normal ml-1.5">(DD/MM/YYYY)</span>
+                    )}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          /* Edit Mode (Editable input fields with Save & Cancel) */
+          <form onSubmit={handleSubmit} className="space-y-4 animate-fade-in">
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                Time Zone
+                Full Name
               </label>
               <div className="relative">
-                <Globe className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  value={timeZone}
-                  onChange={(e) => setTimeZone(e.target.value)}
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#2563EB] text-slate-800"
                 />
               </div>
             </div>
-          </div>
 
-          {/* User-friendly Date of Birth Picker with Segmented dropdowns and Mobile Native support */}
-          {isPatient && (
-            <div className="pt-1">
-              <DobPicker
-                value={dateOfBirth}
-                onChange={setDateOfBirth}
-                label="Date of Birth"
-              />
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                Email Address (Account ID)
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="email"
+                  disabled
+                  value={user?.email || ''}
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-500 text-sm cursor-not-allowed"
+                />
+              </div>
             </div>
-          )}
 
-          <div className="pt-2 flex justify-end">
-            <button
-              type="submit"
-              disabled={saving}
-              className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs sm:text-sm shadow-xs transition-all flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              Save Changes
-            </button>
-          </div>
-        </form>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                  Phone Number
+                </label>
+                <div className="relative">
+                  <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="+91 98765 43210"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#2563EB] text-slate-800"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                  Time Zone
+                </label>
+                <div className="relative">
+                  <Globe className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={timeZone}
+                    onChange={(e) => setTimeZone(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#2563EB] text-slate-800"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Native Date of Birth Picker for Patient */}
+            {isPatient && (
+              <div className="pt-1">
+                <DobPicker
+                  value={dateOfBirth}
+                  onChange={setDateOfBirth}
+                  label="Date of Birth"
+                />
+              </div>
+            )}
+
+            <div className="pt-3 flex items-center justify-end gap-2.5 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={handleCancel}
+                disabled={saving}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 font-bold text-xs sm:text-sm transition-colors flex items-center gap-1.5"
+              >
+                <X className="w-4 h-4" />
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-6 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs sm:text-sm shadow-xs transition-all flex items-center gap-2 disabled:opacity-50"
+              >
+                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                Save
+              </button>
+            </div>
+          </form>
+        )}
       </div>
 
       {/* Linked Accounts Shortcut Card */}

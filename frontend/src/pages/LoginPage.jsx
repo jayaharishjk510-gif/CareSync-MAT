@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { HeartPulse, Mail, Lock, ArrowRight, Loader2 } from 'lucide-react';
+import { Mail, Lock, ArrowRight, Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
+import { BrandLogo } from '../components/common/BrandLogo';
 
 export const LoginPage = () => {
   const { login, loginWithGoogle, authError } = useAuth();
@@ -50,9 +51,7 @@ export const LoginPage = () => {
       <div className="max-w-md w-full bg-white rounded-3xl p-6 sm:p-8 border border-blue-100 shadow-xl shadow-blue-500/5">
         {/* Brand header */}
         <div className="text-center mb-6">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#2563EB] to-[#60A5FA] flex items-center justify-center text-white mx-auto shadow-md shadow-blue-500/20 mb-3">
-            <HeartPulse className="w-7 h-7" />
-          </div>
+          <BrandLogo size="lg" showText={false} className="justify-center mb-3" />
           <h2 className="text-2xl font-black text-[#172554] tracking-tight">Sign In to CareSync</h2>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">Manage schedules, track doses, and stay connected</p>
         </div>

@@ -88,15 +88,33 @@ test.describe('Authenticated Patient Flows', () => {
     await expect(page.getByRole('button', { name: 'Copy', exact: true })).toBeVisible({ timeout: 10000 });
   });
 
-  test('should display Profile settings with formatted DOB (DD/MM/YYYY) and Legal links', async ({ page }) => {
+  test('should display Profile settings in view-first mode with Edit, Save, and Cancel on demand', async ({ page }) => {
     await page.goto('/profile');
 
     await expect(page.locator('h1')).toContainText('Profile & Settings');
-    await expect(page.locator('input[value="Harish Kumar"]')).toBeVisible();
-    await expect(page.locator('input[value="harish.patient@caresync.com"]')).toBeVisible();
 
-    // DOB picker with formatted date 15/05/1990
-    await expect(page.getByText(/Formatted: 15\/05\/1990 \(DD\/MM\/YYYY\)/i)).toBeVisible();
+    // Read-only text view by default (not input fields)
+    await expect(page.getByText('Harish Kumar').first()).toBeVisible();
+    await expect(page.getByText('harish.patient@caresync.com').first()).toBeVisible();
+    await expect(page.getByText(/15\/05\/1990/).first()).toBeVisible();
+    await expect(page.locator('input[value="Harish Kumar"]')).toHaveCount(0);
+
+    // Click "Edit" button
+    const editBtn = page.getByRole('button', { name: 'Edit' });
+    await expect(editBtn).toBeVisible();
+    await editBtn.click();
+
+    // Fields become editable inputs, Edit button replaced by Save and Cancel
+    const nameInput = page.locator('input[value="Harish Kumar"]');
+    await expect(nameInput).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save' })).toBeVisible();
+    const cancelBtn = page.getByRole('button', { name: 'Cancel' });
+    await expect(cancelBtn).toBeVisible();
+
+    // Click "Cancel" discards and returns to read-only view
+    await cancelBtn.click();
+    await expect(page.locator('input[value="Harish Kumar"]')).toHaveCount(0);
+    await expect(page.getByText('Harish Kumar').first()).toBeVisible();
 
     // Linked Accounts shortcut card
     const linkedAccountsShortcut = page.getByRole('link', { name: /View Linked Accounts & QR Code/i });

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('Registration, DOB Picker & Legal Agreement', () => {
+test.describe('Registration, Native DOB Picker & Implicit Legal Consent', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/register');
   });
@@ -28,69 +28,49 @@ test.describe('Registration, DOB Picker & Legal Agreement', () => {
     await expect(page.getByText('Date of Birth')).toBeVisible();
   });
 
-  test('should display segmented Day, Month, Year dropdowns and format live date as DD/MM/YYYY', async ({ page }) => {
-    // Locate the select dropdowns for Day, Month, Year
-    const daySelect = page.locator('select').filter({ hasText: 'Day' });
-    const monthSelect = page.locator('select').filter({ hasText: 'Month' });
-    const yearSelect = page.locator('select').filter({ hasText: 'Year' });
-
-    await expect(daySelect).toBeVisible();
-    await expect(monthSelect).toBeVisible();
-    await expect(yearSelect).toBeVisible();
-
-    // Select Day = 15, Month = 05 (May), Year = 1995
-    await daySelect.selectOption('15');
-    await monthSelect.selectOption('05');
-    await yearSelect.selectOption('1995');
-
-    // Verify live formatted display in DD/MM/YYYY
-    const formattedDateText = page.getByText(/Formatted: 15\/05\/1995 \(DD\/MM\/YYYY\)/);
-    await expect(formattedDateText).toBeVisible();
-  });
-
-  test('should toggle between Segmented Dropdowns and Native Calendar mode', async ({ page }) => {
-    const toggleBtn = page.getByRole('button', { name: /Native Calendar/i });
-    await expect(toggleBtn).toBeVisible();
-
-    // Switch to Native Calendar
-    await toggleBtn.click();
+  test('should use a single native input[type="date"] with validation and live DD/MM/YYYY formatting', async ({ page }) => {
+    // Only a single native date input should exist
     const dateInput = page.locator('input[type="date"]');
     await expect(dateInput).toBeVisible();
+    await expect(dateInput).toHaveCount(1);
 
-    // Switch back to Segmented Dropdowns
-    const switchBackBtn = page.getByRole('button', { name: /Segmented Dropdowns/i });
-    await switchBackBtn.click();
-    await expect(page.locator('select').filter({ hasText: 'Day' })).toBeVisible();
+    // Verify native max attribute is set to prevent future dates
+    const maxAttr = await dateInput.getAttribute('max');
+    expect(maxAttr).toBeTruthy();
+
+    // Verify absence of custom segmented dropdowns
+    await expect(page.locator('select')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Segmented Dropdowns/i })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Native Calendar/i })).toHaveCount(0);
+
+    // Fill valid date 1995-05-15
+    await dateInput.fill('1995-05-15');
+
+    // Live display formatted as DD/MM/YYYY
+    const formattedDisplay = page.getByText(/Formatted: 15\/05\/1995 \(DD\/MM\/YYYY\)/);
+    await expect(formattedDisplay).toBeVisible();
   });
 
-  test('should require Terms & Conditions checkbox before creating account', async ({ page }) => {
-    const termsCheckbox = page.locator('#terms-checkbox');
-    await expect(termsCheckbox).toBeVisible();
-    await expect(termsCheckbox).not.toBeChecked();
+  test('should replace terms checkbox with implicit consent notice below Sign Up button', async ({ page }) => {
+    // Strict verification: checkbox for terms must NOT exist in the DOM
+    await expect(page.locator('#terms-checkbox')).toHaveCount(0);
+    await expect(page.locator('input[type="checkbox"]')).toHaveCount(0);
 
-    // Check links to Terms and Privacy Policy
-    const termsLink = page.getByRole('link', { name: 'Terms & Conditions' });
+    // Verify Sign Up button is visible
+    const signUpBtn = page.getByRole('button', { name: 'Sign Up', exact: true });
+    await expect(signUpBtn).toBeVisible();
+
+    // Verify implicit consent notice text
+    const notice = page.getByText(/By clicking Sign Up, you agree to our/i);
+    await expect(notice).toBeVisible();
+
+    // Check links within implicit consent notice
+    const termsLink = page.getByRole('link', { name: 'Terms and Conditions' });
     const privacyLink = page.getByRole('link', { name: 'Privacy Policy' });
 
     await expect(termsLink).toBeVisible();
     await expect(termsLink).toHaveAttribute('href', '/terms');
     await expect(privacyLink).toBeVisible();
     await expect(privacyLink).toHaveAttribute('href', '/privacy');
-
-    // Fill registration fields but leave checkbox unchecked
-    await page.locator('input[placeholder="Jane Doe"]').fill('Playwright Test User');
-    await page.locator('input[type="email"]').fill('playwright_test@caresync.com');
-    await page.locator('input[type="password"]').fill('ValidPassword123!');
-
-    // Click submit
-    await page.getByRole('button', { name: 'Create Account' }).click();
-
-    // Form should not navigate away because checkbox is required
-    await expect(page).toHaveURL(/\/register/);
-    
-    // Checkbox is invalid
-    const isRequired = await termsCheckbox.evaluate((el) => el.required);
-    expect(isRequired).toBe(true);
   });
 });
-

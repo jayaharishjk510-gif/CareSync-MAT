@@ -10,12 +10,12 @@ import {
   Users,
   Bell,
   Settings,
-  HeartPulse,
   UserCheck,
   ShieldAlert
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
+import { BrandLogo } from './BrandLogo';
 
 export const Sidebar = ({ mobileOpen, setMobileOpen }) => {
   const { user, isPatient, isCaregiver } = useAuth();
@@ -62,18 +62,8 @@ export const Sidebar = ({ mobileOpen, setMobileOpen }) => {
         }`}
       >
         {/* Brand header */}
-        <div className="h-16 flex items-center gap-3 px-6 border-b border-blue-100/60">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#2563EB] to-[#60A5FA] flex items-center justify-center text-white shadow-md shadow-blue-500/20">
-            <HeartPulse className="w-6 h-6" />
-          </div>
-          <div>
-            <h1 className="font-extrabold text-lg text-[#172554] tracking-tight leading-none">
-              CareSync
-            </h1>
-            <span className="text-[11px] font-semibold text-[#2563EB] uppercase tracking-wider">
-              {isPatient ? 'Patient Portal' : 'Caregiver Portal'}
-            </span>
-          </div>
+        <div className="h-16 flex items-center px-6 border-b border-blue-100/60">
+          <BrandLogo size="md" subtitle={isPatient ? 'Patient Portal' : 'Caregiver Portal'} />
         </div>
 
         {/* User Card */}

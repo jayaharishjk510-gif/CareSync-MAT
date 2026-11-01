@@ -398,59 +398,9 @@ export const CaregiversPage = () => {
               );
             })
           ) : (
-            // Default sample feed if no dynamic notifications exist yet
-            <>
-              <div className="p-3.5 flex items-start gap-3 hover:bg-slate-50/60 transition-colors">
-                <div className="w-8 h-8 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0 mt-0.5">
-                  <AlertCircle className="w-4 h-4" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-extrabold text-xs text-[#172554]">
-                      Missed Dose Alert
-                    </h4>
-                    <span className="text-[10px] text-slate-400">10:00 AM</span>
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                    Vitamin D 1000 IU was not taken by Harish. Notification sent to Amma and Appa.
-                  </p>
-                </div>
-              </div>
-
-              <div className="p-3.5 flex items-start gap-3 hover:bg-slate-50/60 transition-colors">
-                <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
-                  <CheckCircle2 className="w-4 h-4" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-extrabold text-xs text-[#172554]">
-                      Dose Taken
-                    </h4>
-                    <span className="text-[10px] text-slate-400">9:02 AM</span>
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                    Paracetamol 500mg taken by Harish. Update shared with Amma.
-                  </p>
-                </div>
-              </div>
-
-              <div className="p-3.5 flex items-start gap-3 hover:bg-slate-50/60 transition-colors">
-                <div className="w-8 h-8 rounded-full bg-blue-100 text-[#2563EB] flex items-center justify-center shrink-0 mt-0.5">
-                  <Calendar className="w-4 h-4" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-extrabold text-xs text-[#172554]">
-                      Weekly Report
-                    </h4>
-                    <span className="text-[10px] text-slate-400">Mon, 8:00 AM</span>
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                    Weekly adherence report (Apr 14 - Apr 20) sent to Amma and Appa.
-                  </p>
-                </div>
-              </div>
-            </>
+            <div className="py-8 text-center text-xs text-slate-400">
+              No notifications yet.
+            </div>
           )}
         </div>
       </div>

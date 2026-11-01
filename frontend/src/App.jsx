@@ -8,7 +8,6 @@ import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { PageSkeletonLoader } from './components/common/PageSkeletonLoader';
 
 // Route-level code-splitting with React.lazy
-const LandingPage = lazy(() => import('./pages/LandingPage').then(m => ({ default: m.LandingPage })));
 const LoginPage = lazy(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })));
 const RegisterPage = lazy(() => import('./pages/RegisterPage').then(m => ({ default: m.RegisterPage })));
 const PatientDashboard = lazy(() => import('./pages/PatientDashboard').then(m => ({ default: m.PatientDashboard })));
@@ -38,12 +37,20 @@ const prefetchCorePages = () => {
   }
 };
 
-// Smart root redirector based on authenticated user's role
+// Smart root redirector: Opens dashboard if logged in, otherwise opens Login screen
 const RoleRedirect = () => {
   const { isAuthenticated, isPatient, loading } = useAuth();
   if (loading) return null;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   return <Navigate to={isPatient ? '/dashboard' : '/caregiver-dashboard'} replace />;
+};
+
+// Redirects already authenticated users away from Login / Register
+const PublicAuthRoute = ({ children }) => {
+  const { isAuthenticated, isPatient, loading } = useAuth();
+  if (loading) return null;
+  if (isAuthenticated) return <Navigate to={isPatient ? '/dashboard' : '/caregiver-dashboard'} replace />;
+  return children;
 };
 
 export const App = () => {
@@ -59,10 +66,10 @@ export const App = () => {
             <PwaInstallPrompt />
             <Suspense fallback={<div className="min-h-screen bg-[#F8FAFC] p-4 flex items-center justify-center"><PageSkeletonLoader /></div>}>
               <Routes>
-                {/* Public routes */}
-                <Route path="/" element={<LandingPage />} />
-                <Route path="/login" element={<LoginPage />} />
-                <Route path="/register" element={<RegisterPage />} />
+                {/* Root opens directly on Login / Sign Up screen or Dashboard if already logged in */}
+                <Route path="/" element={<RoleRedirect />} />
+                <Route path="/login" element={<PublicAuthRoute><LoginPage /></PublicAuthRoute>} />
+                <Route path="/register" element={<PublicAuthRoute><RegisterPage /></PublicAuthRoute>} />
                 <Route path="/terms" element={<div className="min-h-screen bg-[#EFF6FF]/40 p-4 sm:p-6"><TermsPage /></div>} />
                 <Route path="/privacy" element={<div className="min-h-screen bg-[#EFF6FF]/40 p-4 sm:p-6"><PrivacyPolicyPage /></div>} />
                 <Route path="/data-deletion" element={<div className="min-h-screen bg-[#EFF6FF]/40 p-4 sm:p-6"><DataDeletionPage /></div>} />
