@@ -19,10 +19,13 @@ import {
   Bell,
   Send,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Smartphone,
+  Download
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
+import { usePwaInstall } from '../context/PwaInstallContext';
 import { DobPicker } from '../components/common/DobPicker';
 import { formatDisplayDate } from '../utils/dateUtils';
 import {
@@ -34,6 +37,7 @@ import {
 export const ProfileSettingsPage = () => {
   const { user, updateProfile, logout, isPatient } = useAuth();
   const { showToast } = useNotification();
+  const { isInstalled, promptInstall } = usePwaInstall();
   const navigate = useNavigate();
 
   const [isEditing, setIsEditing] = useState(false);
@@ -375,6 +379,40 @@ export const ProfileSettingsPage = () => {
               ? 'Blocked in Browser'
               : 'Permission Needed'}
           </span>
+        </div>
+
+        {/* PWA App Installation status & trigger */}
+        <div className="p-4 rounded-2xl bg-blue-50/50 border border-blue-100/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs">
+            <div className="flex items-center gap-2">
+              <Smartphone className="w-4 h-4 text-[#2563EB]" />
+              <p className="font-bold text-slate-800">
+                {isInstalled ? 'CareSync Installed' : 'Install CareSync App'}
+              </p>
+              {isInstalled && (
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold flex items-center gap-1">
+                  <CheckCircle2 className="w-3 h-3" />
+                  <span>Standalone Mode</span>
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              {isInstalled
+                ? 'CareSync is running as an installed standalone application on this device.'
+                : 'Add CareSync to your home screen or desktop for fast one-tap launch and offline support.'}
+            </p>
+          </div>
+
+          {!isInstalled && (
+            <button
+              type="button"
+              onClick={promptInstall}
+              className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-xs transition-all flex items-center justify-center gap-2 shrink-0 active:scale-98"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Install App</span>
+            </button>
+          )}
         </div>
 
         <div className="p-4 rounded-2xl bg-slate-50/70 border border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

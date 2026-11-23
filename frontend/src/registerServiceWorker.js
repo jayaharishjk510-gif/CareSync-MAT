@@ -1,6 +1,6 @@
 export const registerServiceWorker = () => {
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
+    const doRegister = () => {
       navigator.serviceWorker
         .register('/sw.js')
         .then((registration) => {
@@ -37,6 +37,12 @@ export const registerServiceWorker = () => {
           window.location.reload();
         }
       });
-    });
+    };
+
+    if (document.readyState === 'complete' || document.readyState === 'interactive') {
+      doRegister();
+    } else {
+      window.addEventListener('load', doRegister);
+    }
   }
 };

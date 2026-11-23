@@ -10,6 +10,7 @@
   "orientation": "portrait-primary",
   "background_color": "#EFF6FF",
   "theme_color": "#2563EB",
+  "prefer_related_applications": false,
   "categories": ["medical", "health", "productivity", "lifestyle"],
   "icons": [
     {

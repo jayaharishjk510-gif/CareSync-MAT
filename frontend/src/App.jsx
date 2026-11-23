@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
+import { PwaInstallProvider } from './context/PwaInstallContext';
 import { Layout } from './components/common/Layout';
 import { PwaInstallPrompt } from './components/common/PwaInstallPrompt';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
@@ -62,51 +63,53 @@ export const App = () => {
     <ErrorBoundary>
       <AuthProvider>
         <NotificationProvider>
-          <BrowserRouter>
-            <PwaInstallPrompt />
-            <Suspense fallback={<div className="min-h-screen bg-[#F8FAFC] p-4 flex items-center justify-center"><PageSkeletonLoader /></div>}>
-              <Routes>
-                {/* Root opens directly on Login / Sign Up screen or Dashboard if already logged in */}
-                <Route path="/" element={<RoleRedirect />} />
-                <Route path="/login" element={<PublicAuthRoute><LoginPage /></PublicAuthRoute>} />
-                <Route path="/register" element={<PublicAuthRoute><RegisterPage /></PublicAuthRoute>} />
-                <Route path="/terms" element={<div className="min-h-screen bg-[#EFF6FF]/40 p-4 sm:p-6"><TermsPage /></div>} />
-                <Route path="/privacy" element={<div className="min-h-screen bg-[#EFF6FF]/40 p-4 sm:p-6"><PrivacyPolicyPage /></div>} />
-                <Route path="/data-deletion" element={<div className="min-h-screen bg-[#EFF6FF]/40 p-4 sm:p-6"><DataDeletionPage /></div>} />
+          <PwaInstallProvider>
+            <BrowserRouter>
+              <PwaInstallPrompt />
+              <Suspense fallback={<div className="min-h-screen bg-[#F8FAFC] p-4 flex items-center justify-center"><PageSkeletonLoader /></div>}>
+                <Routes>
+                  {/* Root opens directly on Login / Sign Up screen or Dashboard if already logged in */}
+                  <Route path="/" element={<RoleRedirect />} />
+                  <Route path="/login" element={<PublicAuthRoute><LoginPage /></PublicAuthRoute>} />
+                  <Route path="/register" element={<PublicAuthRoute><RegisterPage /></PublicAuthRoute>} />
+                  <Route path="/terms" element={<div className="min-h-screen bg-[#EFF6FF]/40 p-4 sm:p-6"><TermsPage /></div>} />
+                  <Route path="/privacy" element={<div className="min-h-screen bg-[#EFF6FF]/40 p-4 sm:p-6"><PrivacyPolicyPage /></div>} />
+                  <Route path="/data-deletion" element={<div className="min-h-screen bg-[#EFF6FF]/40 p-4 sm:p-6"><DataDeletionPage /></div>} />
 
-                {/* Protected routes within persistent Layout */}
-                <Route element={<Layout />}>
-                  <Route path="/home" element={<RoleRedirect />} />
-                  <Route path="/dashboard" element={<PatientDashboard />} />
-                  <Route path="/caregiver-dashboard" element={<CaregiverDashboard />} />
+                  {/* Protected routes within persistent Layout */}
+                  <Route element={<Layout />}>
+                    <Route path="/home" element={<RoleRedirect />} />
+                    <Route path="/dashboard" element={<PatientDashboard />} />
+                    <Route path="/caregiver-dashboard" element={<CaregiverDashboard />} />
 
-                  {/* Medication & Schedule management */}
-                  <Route path="/medications" element={<MedicationsPage />} />
-                  <Route path="/medications/new" element={<MedicationFormPage />} />
-                  <Route path="/medications/:id/edit" element={<MedicationFormPage />} />
-                  <Route path="/schedules" element={<SchedulesPage />} />
+                    {/* Medication & Schedule management */}
+                    <Route path="/medications" element={<MedicationsPage />} />
+                    <Route path="/medications/new" element={<MedicationFormPage />} />
+                    <Route path="/medications/:id/edit" element={<MedicationFormPage />} />
+                    <Route path="/schedules" element={<SchedulesPage />} />
 
-                  {/* Dose adherence */}
-                  <Route path="/today" element={<TodayDosesPage />} />
-                  <Route path="/history" element={<DoseHistoryPage />} />
+                    {/* Dose adherence */}
+                    <Route path="/today" element={<TodayDosesPage />} />
+                    <Route path="/history" element={<DoseHistoryPage />} />
 
-                  {/* Stock inventory */}
-                  <Route path="/stock" element={<StockManagementPage />} />
+                    {/* Stock inventory */}
+                    <Route path="/stock" element={<StockManagementPage />} />
 
-                  {/* Caregiver network, QR sync & consent */}
-                  <Route path="/caregivers" element={<CaregiversPage />} />
-                  <Route path="/linked-accounts" element={<LinkedAccountsPage />} />
+                    {/* Caregiver network, QR sync & consent */}
+                    <Route path="/caregivers" element={<CaregiversPage />} />
+                    <Route path="/linked-accounts" element={<LinkedAccountsPage />} />
 
-                  {/* Audit logs & profile */}
-                  <Route path="/notifications" element={<NotificationHistoryPage />} />
-                  <Route path="/profile" element={<ProfileSettingsPage />} />
-                </Route>
+                    {/* Audit logs & profile */}
+                    <Route path="/notifications" element={<NotificationHistoryPage />} />
+                    <Route path="/profile" element={<ProfileSettingsPage />} />
+                  </Route>
 
-                {/* Fallback */}
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
-            </Suspense>
-          </BrowserRouter>
+                  {/* Fallback */}
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              </Suspense>
+            </BrowserRouter>
+          </PwaInstallProvider>
         </NotificationProvider>
       </AuthProvider>
     </ErrorBoundary>

@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
-import { Bell, CheckCircle2, AlertCircle, X, ExternalLink } from 'lucide-react';
+import { Bell, CheckCircle2, AlertCircle, X, ExternalLink, Download } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
+import { usePwaInstall } from '../../context/PwaInstallContext';
 import { Link } from 'react-router-dom';
 import { BrandLogo } from './BrandLogo';
 
 export const AppHeader = () => {
   const { user } = useAuth();
   const { notifications = [], unreadCount = 0, markAsRead, markAllAsRead } = useNotification();
+  const { isInstalled, promptInstall } = usePwaInstall();
   const [showNotifications, setShowNotifications] = useState(false);
 
   return (
@@ -19,8 +21,20 @@ export const AppHeader = () => {
             <BrandLogo size="md" className="group-hover:scale-105 transition-transform" />
           </Link>
 
-          {/* Right Action: Notifications & Avatar */}
+          {/* Right Action: Install, Notifications & Avatar */}
           <div className="flex items-center gap-2">
+            {!isInstalled && (
+              <button
+                type="button"
+                onClick={promptInstall}
+                className="px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#2563EB] text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs active:scale-95"
+                title="Install CareSync App"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Install</span>
+              </button>
+            )}
+
             <button
               onClick={() => setShowNotifications(!showNotifications)}
               className="relative p-2 rounded-xl text-slate-500 hover:text-[#172554] hover:bg-blue-50 transition-colors"
