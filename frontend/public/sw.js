@@ -1,5 +1,5 @@
-const CACHE_NAME = 'caresync-v6';
-const API_CACHE_NAME = 'caresync-api-v6';
+const CACHE_NAME = 'caresync-v7';
+const API_CACHE_NAME = 'caresync-api-v7';
 
 const STATIC_ASSETS = [
   '/',
@@ -45,13 +45,34 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Listen for message events (e.g. SKIP_WAITING or CLEAR_CACHE)
+// Listen for message events (e.g. SKIP_WAITING, CLEAR_CACHE, or TEST_NOTIFICATION)
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
   }
   if (event.data && event.data.type === 'CLEAR_CACHE') {
     caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k))));
+  }
+  if (event.data && (event.data.type === 'TEST_NOTIFICATION' || event.data.type === 'SHOW_NOTIFICATION')) {
+    const payload = event.data.payload || {};
+    const title = payload.title || 'CareSync • Dose Reminder';
+    const options = {
+      body: payload.body || 'Time to take Paracetamol 500mg (1 tablet • After Breakfast)',
+      icon: '/logo-emblem.png',
+      badge: '/favicon.png',
+      tag: payload.tag || 'caresync-pwa-test',
+      renotify: true,
+      vibrate: [200, 100, 200],
+      data: {
+        url: payload.url || '/today',
+        timestamp: Date.now()
+      },
+      actions: [
+        { action: 'taken', title: 'Mark Taken' },
+        { action: 'snooze', title: 'Snooze 10m' }
+      ]
+    };
+    event.waitUntil(self.registration.showNotification(title, options));
   }
 });
 
@@ -165,15 +186,22 @@ self.addEventListener('fetch', (event) => {
 // Push notification event listener
 self.addEventListener('push', (event) => {
   const data = event.data ? event.data.json() : {};
-  const title = data.title || 'CareSync Medication Reminder';
+  const title = data.title || 'CareSync • Dose Reminder';
   const options = {
     body: data.body || 'You have a medication dose due for confirmation.',
-    icon: '/icons/icon-192.png',
-    badge: '/icons/icon-192.png',
-    vibrate: [100, 50, 100],
+    icon: '/logo-emblem.png',
+    badge: '/favicon.png',
+    tag: data.tag || 'caresync-dose-reminder',
+    renotify: true,
+    vibrate: [200, 100, 200],
     data: {
-      url: data.url || '/today'
-    }
+      url: data.url || '/today',
+      timestamp: Date.now()
+    },
+    actions: [
+      { action: 'taken', title: 'Mark Taken' },
+      { action: 'snooze', title: 'Snooze 10m' }
+    ]
   };
   event.waitUntil(self.registration.showNotification(title, options));
 });
@@ -182,10 +210,15 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl = event.notification.data?.url || '/today';
+  const action = event.action;
+
   event.waitUntil(
-    clients.matchAll({ type: 'window' }).then((windowClients) => {
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
       for (const client of windowClients) {
-        if (client.url === targetUrl && 'focus' in client) {
+        if (client.url.includes(targetUrl) && 'focus' in client) {
+          if (action) {
+            client.postMessage({ type: 'NOTIFICATION_ACTION', action, targetUrl });
+          }
           return client.focus();
         }
       }

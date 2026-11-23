@@ -27,6 +27,7 @@ import {
   updateConsentAndPermissions,
   unlinkCaregiver,
   getNotifications,
+  sendNotification,
   markNotificationRead,
   markAllNotificationsRead,
   submitDataDeletionRequest
@@ -292,6 +293,17 @@ export const apiClient = async (endpoint, options = {}) => {
         }
       };
       Object.assign(result.data, list);
+    } else if (pathname === '/notifications' && method === 'POST') {
+      if (!currentUser) return { success: false, message: 'Unauthenticated' };
+      const newNotif = await sendNotification({
+        recipientId: currentUser._id || currentUser.uid,
+        patientId: currentUser._id || currentUser.uid,
+        type: rawBody.type || 'reminder',
+        channel: 'in_app',
+        message: rawBody.message || 'PWA Test Reminder: Time to take Paracetamol 500mg'
+      });
+      clearApiCache('GET_/notifications');
+      result = { success: true, data: newNotif };
     } else if (pathname.startsWith('/notifications/') && pathname.endsWith('/read') && (method === 'PUT' || method === 'PATCH')) {
       const notifId = pathname.split('/')[2];
       await markNotificationRead(notifId);

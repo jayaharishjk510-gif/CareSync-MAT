@@ -17,6 +17,7 @@ import { Badge } from '../components/common/Badge';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { EmptyState } from '../components/common/EmptyState';
 import { formatDisplayDate } from '../utils/dateUtils';
+import { sendPwaTestNotification } from '../utils/pwaNotifications';
 
 export const NotificationHistoryPage = () => {
   const { showToast } = useNotification();
@@ -26,6 +27,32 @@ export const NotificationHistoryPage = () => {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const [testingNotif, setTestingNotif] = useState(false);
+
+  const handleSendTestNotification = async () => {
+    setTestingNotif(true);
+    try {
+      const res = await sendPwaTestNotification({
+        title: 'CareSync • Dose Reminder',
+        body: 'Time to take Paracetamol 500mg (1 tablet • After Breakfast)',
+        url: '/today',
+        tag: 'caresync-pwa-test'
+      });
+      if (res.success) {
+        showToast('PWA test notification sent to your device!', 'success');
+        // Refresh notifications to display in history
+        setTimeout(() => {
+          fetchHistory();
+        }, 600);
+      } else {
+        showToast(res.message, 'error');
+      }
+    } catch (err) {
+      showToast('Notification failed: ' + err.message, 'error');
+    } finally {
+      setTestingNotif(false);
+    }
+  };
 
   const fetchHistory = async () => {
     try {
@@ -86,14 +113,26 @@ export const NotificationHistoryPage = () => {
           </p>
         </div>
 
-        {unreadCount > 0 && (
+        <div className="flex items-center gap-2.5 flex-wrap">
           <button
-            onClick={handleMarkAllRead}
-            className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-sm transition-all"
+            type="button"
+            onClick={handleSendTestNotification}
+            disabled={testingNotif}
+            className="px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#2563EB] font-bold text-xs shadow-2xs transition-all flex items-center gap-1.5 active:scale-95 disabled:opacity-60"
           >
-            Mark All Read ({unreadCount})
+            <Bell className="w-3.5 h-3.5" />
+            <span>Send Test Notification</span>
           </button>
-        )}
+
+          {unreadCount > 0 && (
+            <button
+              onClick={handleMarkAllRead}
+              className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-sm transition-all"
+            >
+              Mark All Read ({unreadCount})
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Filter toolbar */}
