@@ -29,10 +29,11 @@ export const registerServiceWorker = () => {
           console.warn('[PWA] Service Worker registration failed:', error);
         });
 
-      // Reload smoothly when a new service worker takes control (except automated test runners)
+      // Reload smoothly ONLY when an existing active service worker is genuinely updated
       let refreshing = false;
+      const hadExistingController = !!navigator.serviceWorker.controller;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!refreshing && !navigator.webdriver) {
+        if (hadExistingController && !refreshing && !navigator.webdriver) {
           refreshing = true;
           window.location.reload();
         }

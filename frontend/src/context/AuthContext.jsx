@@ -25,19 +25,50 @@ export const AuthProvider = ({ children }) => {
 
   // Synchronize and persist Firebase auth state
   useEffect(() => {
+    let isMounted = true;
+
+    // Safety timeout: Never leave the user stuck on loading/white screen for more than 1500ms
+    const safetyTimer = setTimeout(() => {
+      if (isMounted) {
+        setLoading(false);
+      }
+    }, 1500);
+
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      clearTimeout(safetyTimer);
       try {
         if (firebaseUser) {
-          const idToken = await firebaseUser.getIdToken();
-          // Check Firestore user record
-          const userDocRef = doc(db, 'users', firebaseUser.uid);
-          const userSnap = await getDoc(userDocRef);
+          const idToken = await firebaseUser.getIdToken().catch(() => null);
 
-          let resolvedUser;
-          if (userSnap.exists()) {
-            resolvedUser = { _id: userSnap.id, uid: userSnap.id, ...userSnap.data() };
-          } else {
-            // New user signed in via Google or social provider
+          // Check Firestore user record with quick timeout to prevent hanging on PC firewalls
+          let resolvedUser = null;
+          try {
+            const userDocRef = doc(db, 'users', firebaseUser.uid);
+            const userSnap = await Promise.race([
+              getDoc(userDocRef),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 2000))
+            ]);
+            if (userSnap && userSnap.exists()) {
+              resolvedUser = { _id: userSnap.id, uid: userSnap.id, ...userSnap.data() };
+            }
+          } catch (e) {
+            console.warn('[AuthContext] Firestore user fetch deferred:', e.message);
+          }
+
+          if (!resolvedUser) {
+            // Check if we have cached user data in localStorage
+            try {
+              const cached = localStorage.getItem('caresync_user');
+              if (cached) {
+                const parsed = JSON.parse(cached);
+                if (parsed._id === firebaseUser.uid || parsed.uid === firebaseUser.uid) {
+                  resolvedUser = parsed;
+                }
+              }
+            } catch (_) {}
+          }
+
+          if (!resolvedUser) {
             resolvedUser = {
               _id: firebaseUser.uid,
               uid: firebaseUser.uid,
@@ -48,13 +79,15 @@ export const AuthProvider = ({ children }) => {
               timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
               createdAt: new Date().toISOString()
             };
-            await setDoc(userDocRef, resolvedUser);
+            setDoc(doc(db, 'users', firebaseUser.uid), resolvedUser).catch(() => {});
           }
 
-          localStorage.setItem('caresync_token', idToken);
-          localStorage.setItem('caresync_user', JSON.stringify(resolvedUser));
-          setToken(idToken);
-          setUser(resolvedUser);
+          if (isMounted) {
+            if (idToken) localStorage.setItem('caresync_token', idToken);
+            localStorage.setItem('caresync_user', JSON.stringify(resolvedUser));
+            if (idToken) setToken(idToken);
+            setUser(resolvedUser);
+          }
         } else {
           // Preserve local session if present (offline PWA cache / test session)
           const cachedUser = localStorage.getItem('caresync_user');
@@ -62,25 +95,37 @@ export const AuthProvider = ({ children }) => {
           if (cachedUser && cachedToken) {
             try {
               const parsed = JSON.parse(cachedUser);
-              setUser(parsed);
-              setToken(cachedToken);
+              if (isMounted) {
+                setUser(parsed);
+                setToken(cachedToken);
+              }
             } catch {
+              if (isMounted) {
+                setUser(null);
+                setToken(null);
+              }
+            }
+          } else {
+            if (isMounted) {
               setUser(null);
               setToken(null);
             }
-          } else {
-            setUser(null);
-            setToken(null);
           }
         }
       } catch (err) {
         console.warn('[AuthContext] Session restore note:', err.message);
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     });
 
-    return () => unsubscribe();
+    return () => {
+      isMounted = false;
+      clearTimeout(safetyTimer);
+      unsubscribe();
+    };
   }, []);
 
   // Standard Email / Password login

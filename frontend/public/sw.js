@@ -1,5 +1,5 @@
-const CACHE_NAME = 'caresync-v7';
-const API_CACHE_NAME = 'caresync-api-v7';
+const CACHE_NAME = 'caresync-v8';
+const API_CACHE_NAME = 'caresync-api-v8';
 
 const STATIC_ASSETS = [
   '/',
@@ -149,7 +149,14 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     caches.match(request).then((cachedResponse) => {
       if (cachedResponse) {
-        return cachedResponse;
+        const contentType = cachedResponse.headers.get('content-type') || '';
+        const isAsset = url.pathname.startsWith('/assets/');
+        // If an asset was incorrectly cached as HTML, evict it and fetch fresh
+        if (isAsset && contentType.includes('text/html')) {
+          caches.open(CACHE_NAME).then((cache) => cache.delete(request));
+        } else {
+          return cachedResponse;
+        }
       }
 
       return fetch(request)
@@ -163,8 +170,12 @@ self.addEventListener('fetch', (event) => {
             const contentType = networkResponse.headers.get('content-type') || '';
             const isAsset = url.pathname.startsWith('/assets/');
             if (isAsset && contentType.includes('text/html')) {
-              console.warn('[ServiceWorker] Detected HTML rewrite for missing asset:', url.pathname);
-              return networkResponse;
+              console.warn('[ServiceWorker] Refusing to treat HTML rewrite as asset:', url.pathname);
+              return new Response('/* Asset Not Found */', {
+                status: 404,
+                statusText: 'Not Found',
+                headers: { 'Content-Type': 'text/plain' }
+              });
             }
 
             const responseClone = networkResponse.clone();

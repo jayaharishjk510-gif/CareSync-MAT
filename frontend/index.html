@@ -28,7 +28,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <!-- Early PWA Install Prompt Capture -->
+    <!-- Early PWA Install Prompt Capture & Chunk Self-Healing -->
     <script>
       (function() {
         window.__caresync_deferred_prompt = null;
@@ -37,11 +37,37 @@
           window.__caresync_deferred_prompt = e;
           window.dispatchEvent(new CustomEvent('caresync-pwa-installable', { detail: e }));
         });
+
+        // Self-healing: if an uncaught chunk load failure occurs on PC, evict old caches and refresh
+        window.addEventListener('error', function(e) {
+          var msg = (e && e.message) ? e.message.toLowerCase() : '';
+          if (msg.indexOf('dynamically imported') !== -1 || msg.indexOf('unexpected token') !== -1) {
+            if ('caches' in window) {
+              caches.keys().then(function(keys) {
+                Promise.all(keys.map(function(k) { return caches.delete(k); })).then(function() {
+                  window.location.reload();
+                });
+              });
+            }
+          }
+        });
       })();
     </script>
+    <style>
+      @keyframes caresync-spin {
+        to { transform: rotate(360deg); }
+      }
+    </style>
   </head>
   <body class="bg-[#EFF6FF] text-[#172554] antialiased font-['Plus_Jakarta_Sans',sans-serif]">
-    <div id="root"></div>
+    <div id="root">
+      <!-- Branded instant loader before React bundle executes: eliminates white screen -->
+      <div id="pwa-initial-loader" style="min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; background-color: #EFF6FF; padding: 24px; text-align: center;">
+        <div style="width: 44px; height: 44px; border: 3px solid #BFDBFE; border-top-color: #2563EB; border-radius: 50%; animation: caresync-spin 0.8s linear infinite; margin-bottom: 16px;"></div>
+        <p style="font-size: 14px; font-weight: 800; color: #172554; margin: 0; letter-spacing: -0.01em;">CareSync</p>
+        <p style="font-size: 12px; color: #64748B; margin: 4px 0 0;">Connecting your medication tracker...</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

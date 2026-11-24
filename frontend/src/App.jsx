@@ -7,33 +7,54 @@ import { Layout } from './components/common/Layout';
 import { PwaInstallPrompt } from './components/common/PwaInstallPrompt';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { PageSkeletonLoader } from './components/common/PageSkeletonLoader';
+import { LoadingSpinner } from './components/common/LoadingSpinner';
 
-// Route-level code-splitting with React.lazy
-const LoginPage = lazy(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })));
-const RegisterPage = lazy(() => import('./pages/RegisterPage').then(m => ({ default: m.RegisterPage })));
-const PatientDashboard = lazy(() => import('./pages/PatientDashboard').then(m => ({ default: m.PatientDashboard })));
-const MedicationsPage = lazy(() => import('./pages/MedicationsPage').then(m => ({ default: m.MedicationsPage })));
-const MedicationFormPage = lazy(() => import('./pages/MedicationFormPage').then(m => ({ default: m.MedicationFormPage })));
-const SchedulesPage = lazy(() => import('./pages/SchedulesPage').then(m => ({ default: m.SchedulesPage })));
-const TodayDosesPage = lazy(() => import('./pages/TodayDosesPage').then(m => ({ default: m.TodayDosesPage })));
-const DoseHistoryPage = lazy(() => import('./pages/DoseHistoryPage').then(m => ({ default: m.DoseHistoryPage })));
-const StockManagementPage = lazy(() => import('./pages/StockManagementPage').then(m => ({ default: m.StockManagementPage })));
-const CaregiversPage = lazy(() => import('./pages/CaregiversPage').then(m => ({ default: m.CaregiversPage })));
-const CaregiverDashboard = lazy(() => import('./pages/CaregiverDashboard').then(m => ({ default: m.CaregiverDashboard })));
-const NotificationHistoryPage = lazy(() => import('./pages/NotificationHistoryPage').then(m => ({ default: m.NotificationHistoryPage })));
-const ProfileSettingsPage = lazy(() => import('./pages/ProfileSettingsPage').then(m => ({ default: m.ProfileSettingsPage })));
-const TermsPage = lazy(() => import('./pages/TermsPage').then(m => ({ default: m.TermsPage })));
-const PrivacyPolicyPage = lazy(() => import('./pages/PrivacyPolicyPage').then(m => ({ default: m.PrivacyPolicyPage })));
-const DataDeletionPage = lazy(() => import('./pages/DataDeletionPage').then(m => ({ default: m.DataDeletionPage })));
-const LinkedAccountsPage = lazy(() => import('./pages/LinkedAccountsPage').then(m => ({ default: m.LinkedAccountsPage })));
+// Dynamic import with automatic retry on deploy/chunk mismatch
+const lazyRetry = (importFn) =>
+  lazy(async () => {
+    try {
+      const mod = await importFn();
+      if (typeof window !== 'undefined') {
+        window.sessionStorage.removeItem('caresync_chunk_reload');
+      }
+      return mod;
+    } catch (error) {
+      const alreadyRetried = typeof window !== 'undefined' && window.sessionStorage.getItem('caresync_chunk_reload');
+      if (!alreadyRetried && typeof window !== 'undefined') {
+        window.sessionStorage.setItem('caresync_chunk_reload', 'true');
+        window.location.reload();
+        return { default: () => null };
+      }
+      throw error;
+    }
+  });
+
+// Route-level code-splitting with resilient lazyRetry
+const LoginPage = lazyRetry(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })));
+const RegisterPage = lazyRetry(() => import('./pages/RegisterPage').then(m => ({ default: m.RegisterPage })));
+const PatientDashboard = lazyRetry(() => import('./pages/PatientDashboard').then(m => ({ default: m.PatientDashboard })));
+const MedicationsPage = lazyRetry(() => import('./pages/MedicationsPage').then(m => ({ default: m.MedicationsPage })));
+const MedicationFormPage = lazyRetry(() => import('./pages/MedicationFormPage').then(m => ({ default: m.MedicationFormPage })));
+const SchedulesPage = lazyRetry(() => import('./pages/SchedulesPage').then(m => ({ default: m.SchedulesPage })));
+const TodayDosesPage = lazyRetry(() => import('./pages/TodayDosesPage').then(m => ({ default: m.TodayDosesPage })));
+const DoseHistoryPage = lazyRetry(() => import('./pages/DoseHistoryPage').then(m => ({ default: m.DoseHistoryPage })));
+const StockManagementPage = lazyRetry(() => import('./pages/StockManagementPage').then(m => ({ default: m.StockManagementPage })));
+const CaregiversPage = lazyRetry(() => import('./pages/CaregiversPage').then(m => ({ default: m.CaregiversPage })));
+const CaregiverDashboard = lazyRetry(() => import('./pages/CaregiverDashboard').then(m => ({ default: m.CaregiverDashboard })));
+const NotificationHistoryPage = lazyRetry(() => import('./pages/NotificationHistoryPage').then(m => ({ default: m.NotificationHistoryPage })));
+const ProfileSettingsPage = lazyRetry(() => import('./pages/ProfileSettingsPage').then(m => ({ default: m.ProfileSettingsPage })));
+const TermsPage = lazyRetry(() => import('./pages/TermsPage').then(m => ({ default: m.TermsPage })));
+const PrivacyPolicyPage = lazyRetry(() => import('./pages/PrivacyPolicyPage').then(m => ({ default: m.PrivacyPolicyPage })));
+const DataDeletionPage = lazyRetry(() => import('./pages/DataDeletionPage').then(m => ({ default: m.DataDeletionPage })));
+const LinkedAccountsPage = lazyRetry(() => import('./pages/LinkedAccountsPage').then(m => ({ default: m.LinkedAccountsPage })));
 
 // Prefetch core chunks on idle so tab changes are instant
 const prefetchCorePages = () => {
   if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
     window.requestIdleCallback(() => {
-      import('./pages/TodayDosesPage');
-      import('./pages/CaregiversPage');
-      import('./pages/DoseHistoryPage');
+      import('./pages/TodayDosesPage').catch(() => {});
+      import('./pages/CaregiversPage').catch(() => {});
+      import('./pages/DoseHistoryPage').catch(() => {});
     });
   }
 };
@@ -41,7 +62,7 @@ const prefetchCorePages = () => {
 // Smart root redirector: Opens dashboard if logged in, otherwise opens Login screen
 const RoleRedirect = () => {
   const { isAuthenticated, isPatient, loading } = useAuth();
-  if (loading) return null;
+  if (loading) return <LoadingSpinner fullPage label="Connecting to CareSync..." />;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   return <Navigate to={isPatient ? '/dashboard' : '/caregiver-dashboard'} replace />;
 };
@@ -49,7 +70,7 @@ const RoleRedirect = () => {
 // Redirects already authenticated users away from Login / Register
 const PublicAuthRoute = ({ children }) => {
   const { isAuthenticated, isPatient, loading } = useAuth();
-  if (loading) return null;
+  if (loading) return <LoadingSpinner fullPage label="Connecting to CareSync..." />;
   if (isAuthenticated) return <Navigate to={isPatient ? '/dashboard' : '/caregiver-dashboard'} replace />;
   return children;
 };
