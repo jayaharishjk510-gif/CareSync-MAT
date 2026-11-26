@@ -290,3 +290,5 @@ CareSync uses `node-cron` to execute idempotent background tasks:
 ## 12. License
 
 This project is licensed under the MIT License.
+
+# CareSync-MAT

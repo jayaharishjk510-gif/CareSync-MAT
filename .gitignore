@@ -31,3 +31,10 @@ playwright-report/
 test-results/
 frontend/playwright-report/
 frontend/test-results/
+frontend/terminal_output.txt
+
+# Capstone Project Report (Confidential / Local)
+Report/
+Report*.docx
+Report*.txt
+

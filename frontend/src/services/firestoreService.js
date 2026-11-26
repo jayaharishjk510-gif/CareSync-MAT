@@ -124,15 +124,13 @@ export const getUserProfile = async (uid) => {
 
 export const getMedications = async (patientId, activeOnly = false) => {
   if (!patientId) return [];
-  const col = collection(db, 'medications');
-  const snap = await getDocs(col);
+  const q = query(collection(db, 'medications'), where('patientId', '==', patientId));
+  const snap = await getDocs(q);
   const meds = [];
   snap.forEach((d) => {
     const data = d.data();
-    if (data.patientId === patientId) {
-      if (!activeOnly || data.isActive !== false) {
-        meds.push({ _id: d.id, id: d.id, ...data });
-      }
+    if (!activeOnly || data.isActive !== false) {
+      meds.push({ _id: d.id, id: d.id, ...data });
     }
   });
   meds.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
@@ -159,6 +157,7 @@ export const createMedication = async (patientId, medData) => {
     dosageUnit: medData.dosageUnit || 'mg',
     form: medData.form || 'tablet',
     instructions: medData.instructions || '',
+    foodTiming: medData.foodTiming || 'anytime',
     startDate: medData.startDate || formatDateStr(),
     endDate: medData.endDate || null,
     prescribingDoctor: medData.prescribingDoctor || '',
@@ -191,6 +190,9 @@ export const createMedication = async (patientId, medData) => {
     endDate: medData.endDate || null,
     gracePeriodMinutes: graceMinutes,
     dosageInstructions: medData.instructions || '',
+    foodTiming: medData.foodTiming || 'anytime',
+    timingMode: medData.schedule?.timingMode || 'exact',
+    timingSlots: medData.schedule?.timingSlots || [],
     isActive: true,
     createdAt: now
   };
@@ -224,6 +226,9 @@ export const updateMedication = async (medId, updates) => {
           timesOfDay: updates.schedule.timesOfDay || s.timesOfDay,
           daysOfWeek: updates.schedule.daysOfWeek || s.daysOfWeek,
           gracePeriodMinutes: Number(updates.schedule.gracePeriodMinutes || s.gracePeriodMinutes || 60),
+          foodTiming: updates.foodTiming || updates.schedule.foodTiming || s.foodTiming || 'anytime',
+          timingMode: updates.schedule.timingMode || s.timingMode || 'exact',
+          timingSlots: updates.schedule.timingSlots || s.timingSlots || [],
           updatedAt: new Date().toISOString()
         });
       }
@@ -277,15 +282,17 @@ export const deleteMedication = async (medId) => {
 
 export const getSchedules = async (patientId) => {
   if (!patientId) return [];
-  const snap = await getDocs(collection(db, 'schedules'));
-  const schedules = [];
-  const meds = await getMedications(patientId);
+  const [schedSnap, meds] = await Promise.all([
+    getDocs(query(collection(db, 'schedules'), where('patientId', '==', patientId))),
+    getMedications(patientId)
+  ]);
   const medsMap = {};
   meds.forEach((m) => { medsMap[m._id] = m; });
 
-  snap.forEach((d) => {
+  const schedules = [];
+  schedSnap.forEach((d) => {
     const data = d.data();
-    if (data.patientId === patientId && data.isActive !== false) {
+    if (data.isActive !== false) {
       schedules.push({
         _id: d.id,
         id: d.id,
@@ -312,6 +319,9 @@ export const createSchedule = async (patientId, schedData) => {
     endDate: schedData.endDate || null,
     gracePeriodMinutes: Number(schedData.gracePeriodMinutes || 60),
     dosageInstructions: schedData.dosageInstructions || '',
+    foodTiming: schedData.foodTiming || 'anytime',
+    timingMode: schedData.timingMode || 'exact',
+    timingSlots: schedData.timingSlots || [],
     isActive: true,
     createdAt: now
   };
@@ -342,23 +352,22 @@ export const generateDosesForPatient = async (patientId, force = false) => {
   if (!meds.length) return { generated: 0 };
   const activeMedIds = new Set(meds.map((m) => m._id));
 
-  const schedulesSnap = await getDocs(collection(db, 'schedules'));
+  const [schedulesSnap, doseSnap] = await Promise.all([
+    getDocs(query(collection(db, 'schedules'), where('patientId', '==', patientId))),
+    getDocs(query(collection(db, 'doseLogs'), where('patientId', '==', patientId)))
+  ]);
   const schedules = [];
   schedulesSnap.forEach((d) => {
     const s = d.data();
-    if (s.patientId === patientId && s.isActive !== false && activeMedIds.has(s.medicationId)) {
+    if (s.isActive !== false && activeMedIds.has(s.medicationId)) {
       schedules.push({ _id: d.id, ...s });
     }
   });
   if (!schedules.length) return { generated: 0 };
 
-  const doseSnap = await getDocs(collection(db, 'doseLogs'));
   const existingDoseMap = new Map();
   doseSnap.forEach((d) => {
-    const data = d.data();
-    if (data.patientId === patientId) {
-      existingDoseMap.set(d.id, data);
-    }
+    existingDoseMap.set(d.id, d.data());
   });
 
   const daysOffset = [-1, 0, 1];
@@ -433,31 +442,35 @@ export const getTodayDoses = async (patientId) => {
 
   await generateDosesForPatient(patientId);
 
-  const meds = await getMedications(patientId);
+  // Parallel fetch with targeted patientId queries
+  const [meds, schedSnap, snap] = await Promise.all([
+    getMedications(patientId),
+    getDocs(query(collection(db, 'schedules'), where('patientId', '==', patientId))),
+    getDocs(query(collection(db, 'doseLogs'), where('patientId', '==', patientId)))
+  ]);
+
   const medsMap = {};
   meds.forEach((m) => { medsMap[m._id] = m; });
 
-  const scheds = await getSchedules(patientId);
   const schedsMap = {};
-  scheds.forEach((s) => { schedsMap[s._id] = s; });
+  schedSnap.forEach((d) => {
+    schedsMap[d.id] = { _id: d.id, id: d.id, ...d.data() };
+  });
 
   const todayStr = formatDateStr(new Date());
-  const snap = await getDocs(collection(db, 'doseLogs'));
   const doses = [];
 
   snap.forEach((d) => {
     const data = d.data();
-    if (data.patientId === patientId) {
-      const scheduledDateStr = formatDateStr(new Date(data.scheduledTime));
-      if (scheduledDateStr === todayStr) {
-        doses.push({
-          _id: d.id,
-          id: d.id,
-          ...data,
-          medicationId: medsMap[data.medicationId] || { _id: data.medicationId, name: 'Medication' },
-          scheduleId: schedsMap[data.scheduleId] || null
-        });
-      }
+    const scheduledDateStr = formatDateStr(new Date(data.scheduledTime));
+    if (scheduledDateStr === todayStr) {
+      doses.push({
+        _id: d.id,
+        id: d.id,
+        ...data,
+        medicationId: medsMap[data.medicationId] || { _id: data.medicationId, name: 'Medication' },
+        scheduleId: schedsMap[data.scheduleId] || null
+      });
     }
   });
 
@@ -557,27 +570,27 @@ export const takeDose = async (doseId) => {
 
 export const getDoseHistory = async (patientId, days = 14) => {
   if (!patientId) return { doses: [], pagination: {} };
-  const meds = await getMedications(patientId);
+  const [meds, snap] = await Promise.all([
+    getMedications(patientId),
+    getDocs(query(collection(db, 'doseLogs'), where('patientId', '==', patientId)))
+  ]);
   const medsMap = {};
   meds.forEach((m) => { medsMap[m._id] = m; });
 
-  const snap = await getDocs(collection(db, 'doseLogs'));
   const doses = [];
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - days);
 
   snap.forEach((d) => {
     const data = d.data();
-    if (data.patientId === patientId) {
-      const dt = new Date(data.scheduledTime);
-      if (dt >= cutoff) {
-        doses.push({
-          _id: d.id,
-          id: d.id,
-          ...data,
-          medicationId: medsMap[data.medicationId] || { _id: data.medicationId, name: 'Medication' }
-        });
-      }
+    const dt = new Date(data.scheduledTime);
+    if (dt >= cutoff) {
+      doses.push({
+        _id: d.id,
+        id: d.id,
+        ...data,
+        medicationId: medsMap[data.medicationId] || { _id: data.medicationId, name: 'Medication' }
+      });
     }
   });
 
@@ -681,22 +694,23 @@ export const addRefill = async (patientId, medicationId, quantityAdded, notes = 
 };
 
 export const getRefillHistory = async (patientId) => {
-  const snap = await getDocs(collection(db, 'refillHistory'));
-  const history = [];
-  const meds = await getMedications(patientId);
+  if (!patientId) return { history: [], pagination: {} };
+  const [meds, snap] = await Promise.all([
+    getMedications(patientId),
+    getDocs(query(collection(db, 'refillHistory'), where('patientId', '==', patientId)))
+  ]);
   const medsMap = {};
   meds.forEach((m) => { medsMap[m._id] = m; });
 
+  const history = [];
   snap.forEach((d) => {
     const data = d.data();
-    if (data.patientId === patientId) {
-      history.push({
-        _id: d.id,
-        id: d.id,
-        ...data,
-        medicationId: medsMap[data.medicationId] || { _id: data.medicationId, name: 'Medication' }
-      });
-    }
+    history.push({
+      _id: d.id,
+      id: d.id,
+      ...data,
+      medicationId: medsMap[data.medicationId] || { _id: data.medicationId, name: 'Medication' }
+    });
   });
 
   history.sort((a, b) => new Date(b.refillDate || 0) - new Date(a.refillDate || 0));
@@ -819,25 +833,31 @@ export const scanAndLinkCaregiver = async (caregiverUser, qrPayloadString) => {
     throw new Error('This invite QR code has already been used or revoked.');
   }
 
-  // 4. Check if already linked
-  const relQuery = query(collection(db, 'caregiverRelationships'));
-  const relSnap = await getDocs(relQuery);
-  for (const d of relSnap.docs) {
-    const rel = d.data();
-    if (
-      rel.patientId === payload.patientId &&
-      rel.caregiverId === caregiverId &&
-      rel.status === 'accepted'
-    ) {
+  // 4. Check if already linked using deterministic relationship doc ID
+  const relDocId = `rel_${payload.patientId}_${caregiverId}`;
+  const relRef = doc(db, 'caregiverRelationships', relDocId);
+  const relSnap = await getDoc(relRef);
+  if (relSnap.exists() && relSnap.data()?.status === 'accepted') {
+    throw new Error('You are already connected to this patient account.');
+  }
+
+  // Also query in case legacy random-ID relationship exists
+  const relQuery = query(
+    collection(db, 'caregiverRelationships'),
+    where('patientId', '==', payload.patientId),
+    where('caregiverId', '==', caregiverId)
+  );
+  const existingRelsSnap = await getDocs(relQuery);
+  for (const d of existingRelsSnap.docs) {
+    if (d.data()?.status === 'accepted') {
       throw new Error('You are already connected to this patient account.');
     }
   }
 
-  // 5. Create active caregiver relationship
-  const relRef = doc(collection(db, 'caregiverRelationships'));
+  // 5. Create or activate caregiver relationship with deterministic ID
   const newRel = {
-    _id: relRef.id,
-    id: relRef.id,
+    _id: relDocId,
+    id: relDocId,
     patientId: payload.patientId,
     caregiverId,
     invitedEmail: caregiverUser.email,
@@ -886,23 +906,33 @@ export const scanAndLinkCaregiver = async (caregiverUser, qrPayloadString) => {
 
 export const getCaregiverInvitations = async (userEmail, userId) => {
   const normalizedEmail = (userEmail || '').toLowerCase().trim();
-  const snap = await getDocs(collection(db, 'caregiverRelationships'));
-  const invitations = [];
-
-  for (const d of snap.docs) {
+  const snap = await getDocs(
+    query(collection(db, 'caregiverRelationships'), where('status', '==', 'pending'))
+  );
+  const matchingRels = [];
+  snap.forEach((d) => {
     const rel = d.data();
-    if (
-      rel.status === 'pending' &&
-      (rel.invitedEmail === normalizedEmail || (userId && rel.caregiverId === userId))
-    ) {
-      const pDoc = await getDoc(doc(db, 'users', rel.patientId));
-      invitations.push({
-        _id: d.id,
-        id: d.id,
-        ...rel,
-        patientId: pDoc.exists() ? { _id: pDoc.id, ...pDoc.data() } : { _id: rel.patientId, name: 'Family Member', email: rel.invitedEmail }
-      });
+    if (rel.invitedEmail === normalizedEmail || (userId && rel.caregiverId === userId)) {
+      matchingRels.push({ docId: d.id, ...rel });
     }
+  });
+
+  const patientDocs = await Promise.all(
+    matchingRels.map((rel) => getDoc(doc(db, 'users', rel.patientId)).catch(() => null))
+  );
+
+  const invitations = [];
+  for (let i = 0; i < matchingRels.length; i++) {
+    const rel = matchingRels[i];
+    const pDoc = patientDocs[i];
+    invitations.push({
+      _id: rel.docId || rel._id || rel.id,
+      id: rel.docId || rel._id || rel.id,
+      ...rel,
+      patientId: pDoc && pDoc.exists()
+        ? { _id: pDoc.id, ...pDoc.data() }
+        : { _id: rel.patientId, name: 'Family Member', email: rel.invitedEmail }
+    });
   }
 
   return invitations;
@@ -936,20 +966,41 @@ export const respondToInvitation = async (relationshipId, action, caregiverUser)
 
 export const getLinkedPatients = async (caregiverId) => {
   if (!caregiverId) return [];
-  const snap = await getDocs(collection(db, 'caregiverRelationships'));
-  const list = [];
+  const snap = await getDocs(
+    query(
+      collection(db, 'caregiverRelationships'),
+      where('caregiverId', '==', caregiverId)
+    )
+  );
 
-  for (const d of snap.docs) {
+  // Automatic deduplication: ensure each patient only appears once
+  const seenPatients = new Set();
+  const acceptedRels = [];
+  snap.forEach((d) => {
     const rel = d.data();
-    if (rel.caregiverId === caregiverId && rel.status === 'accepted') {
-      const pDoc = await getDoc(doc(db, 'users', rel.patientId));
-      list.push({
-        _id: d.id,
-        id: d.id,
-        ...rel,
-        patientId: pDoc.exists() ? { _id: pDoc.id, ...pDoc.data() } : { _id: rel.patientId, name: 'Patient' }
-      });
+    if (rel.status === 'accepted' && rel.patientId && !seenPatients.has(rel.patientId)) {
+      seenPatients.add(rel.patientId);
+      acceptedRels.push({ docId: d.id, ...rel });
     }
+  });
+
+  // Parallel patient user fetches
+  const patientDocs = await Promise.all(
+    acceptedRels.map((rel) => getDoc(doc(db, 'users', rel.patientId)).catch(() => null))
+  );
+
+  const list = [];
+  for (let i = 0; i < acceptedRels.length; i++) {
+    const rel = acceptedRels[i];
+    const pDoc = patientDocs[i];
+    list.push({
+      _id: rel.docId || rel._id || rel.id,
+      id: rel.docId || rel._id || rel.id,
+      ...rel,
+      patientId: pDoc && pDoc.exists()
+        ? { _id: pDoc.id, ...pDoc.data() }
+        : { _id: rel.patientId, name: 'Patient' }
+    });
   }
 
   return list;
@@ -957,24 +1008,48 @@ export const getLinkedPatients = async (caregiverId) => {
 
 export const getLinkedCaregivers = async (patientId) => {
   if (!patientId) return [];
-  const snap = await getDocs(collection(db, 'caregiverRelationships'));
-  const list = [];
+  const snap = await getDocs(
+    query(
+      collection(db, 'caregiverRelationships'),
+      where('patientId', '==', patientId)
+    )
+  );
 
-  for (const d of snap.docs) {
+  // Automatic deduplication: ensure each caregiver only appears once
+  const seenCaregivers = new Set();
+  const activeRels = [];
+  snap.forEach((d) => {
     const rel = d.data();
-    if (rel.patientId === patientId && rel.status !== 'revoked') {
-      let cgData = null;
-      if (rel.caregiverId) {
-        const cgDoc = await getDoc(doc(db, 'users', rel.caregiverId));
-        if (cgDoc.exists()) cgData = { _id: cgDoc.id, ...cgDoc.data() };
-      }
-      list.push({
-        _id: d.id,
-        id: d.id,
-        ...rel,
-        caregiverId: cgData || { email: rel.invitedEmail, name: rel.invitedEmail }
-      });
+    const cgKey = rel.caregiverId || rel.invitedEmail;
+    if (rel.status !== 'revoked' && cgKey && !seenCaregivers.has(cgKey)) {
+      seenCaregivers.add(cgKey);
+      activeRels.push({ docId: d.id, ...rel });
     }
+  });
+
+  // Parallel caregiver user fetches
+  const cgDocs = await Promise.all(
+    activeRels.map((rel) =>
+      rel.caregiverId
+        ? getDoc(doc(db, 'users', rel.caregiverId)).catch(() => null)
+        : Promise.resolve(null)
+    )
+  );
+
+  const list = [];
+  for (let i = 0; i < activeRels.length; i++) {
+    const rel = activeRels[i];
+    const cgDoc = cgDocs[i];
+    let cgData = null;
+    if (cgDoc && cgDoc.exists()) {
+      cgData = { _id: cgDoc.id, ...cgDoc.data() };
+    }
+    list.push({
+      _id: rel.docId || rel._id || rel.id,
+      id: rel.docId || rel._id || rel.id,
+      ...rel,
+      caregiverId: cgData || { email: rel.invitedEmail, name: rel.invitedEmail }
+    });
   }
 
   return list;
@@ -1026,13 +1101,14 @@ export const sendNotification = async ({ recipientId, patientId, type, channel =
 
 export const getNotifications = async (userId) => {
   if (!userId) return [];
-  const snap = await getDocs(collection(db, 'notificationLogs'));
+  const q = query(
+    collection(db, 'notificationLogs'),
+    where('recipientId', '==', userId)
+  );
+  const snap = await getDocs(q);
   const list = [];
   snap.forEach((d) => {
-    const data = d.data();
-    if (data.recipientId === userId) {
-      list.push({ _id: d.id, id: d.id, ...data });
-    }
+    list.push({ _id: d.id, id: d.id, ...d.data() });
   });
   list.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
   return list;

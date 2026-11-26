@@ -125,5 +125,76 @@ test.describe('Authenticated Patient Flows', () => {
     await expect(page.getByRole('link', { name: /Privacy Policy/i })).toBeVisible();
     await expect(page.getByRole('link', { name: /Request Data Deletion/i })).toBeVisible();
   });
+
+  test('should allow user to change or switch account role in Profile & Settings', async ({ page }) => {
+    await page.goto('/profile');
+
+    // Wait for page to load
+    await expect(page.locator('h1')).toContainText('Profile & Settings', { timeout: 15000 });
+    await expect(page.getByText('Harish Kumar').first()).toBeVisible({ timeout: 15000 });
+
+    // Verify current role is displayed
+    await expect(page.getByText('Account Role', { exact: true })).toBeVisible();
+    await expect(page.getByText('Patient').first()).toBeVisible();
+
+    // Verify Quick Role Switch button
+    const switchBtn = page.getByRole('button', { name: /Switch to Caregiver/i });
+    await expect(switchBtn).toBeVisible();
+
+    // Verify Edit Mode has Account Role selector
+    const editBtn = page.getByRole('button', { name: 'Edit' });
+    await editBtn.click();
+
+    // Verify Patient & Caregiver options in Edit mode
+    const caregiverRoleBtn = page.getByRole('button', { name: /Caregiver Monitor family members/i });
+    const patientRoleBtn = page.getByRole('button', { name: /Patient Track personal medications/i });
+    await expect(caregiverRoleBtn).toBeVisible();
+    await expect(patientRoleBtn).toBeVisible();
+
+    // Switch to Caregiver in Edit mode and save
+    await caregiverRoleBtn.click();
+    await page.getByRole('button', { name: 'Save' }).click();
+
+    // Role should now be updated to Caregiver
+    await expect(page.getByText('Caregiver').first()).toBeVisible();
+  });
+
+  test('should render Before/After Food options and timing modes on Medication Form', async ({ page }) => {
+    await page.goto('/medications/new');
+
+    // Page title
+    await expect(page.locator('h1')).toContainText('Add New Medication', { timeout: 15000 });
+
+    // Verify BEFORE FOOD and AFTER FOOD buttons
+    const beforeFoodBtn = page.getByRole('button', { name: /BEFORE FOOD/i });
+    const afterFoodBtn = page.getByRole('button', { name: /AFTER FOOD/i });
+    await expect(beforeFoodBtn).toBeVisible();
+    await expect(afterFoodBtn).toBeVisible();
+
+    // Test clicking AFTER FOOD
+    await afterFoodBtn.click();
+    await expect(afterFoodBtn).toHaveClass(/amber/);
+
+    // Test clicking BEFORE FOOD
+    await beforeFoodBtn.click();
+    await expect(beforeFoodBtn).toHaveClass(/emerald/);
+
+    // Verify Timing Options: Routine Slots vs Time Based
+    const routineSlotsBtn = page.getByRole('button', { name: /Morning \/ Afternoon \/ Evening \/ Night/i });
+    const timeBasedBtn = page.getByRole('button', { name: /Time Based/i });
+    await expect(routineSlotsBtn).toBeVisible();
+    await expect(timeBasedBtn).toBeVisible();
+
+    // In Routine Slots mode: verify 4 slot options
+    await expect(page.getByRole('button', { name: /Morning 08:00/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Afternoon 01:00/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Evening 06:00/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Night 09:00/i })).toBeVisible();
+
+    // Switch to Time Based mode
+    await timeBasedBtn.click();
+    await expect(page.getByText('Frequency Presets')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Add Time/i })).toBeVisible();
+  });
 });
 

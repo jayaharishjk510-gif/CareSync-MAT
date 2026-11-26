@@ -17,11 +17,20 @@ export const QrCodeScanner = ({ onLinked, onClose }) => {
 
   const scannerRef = useRef(null);
   const scannerInstanceRef = useRef(null);
+  const isProcessingRef = useRef(false);
 
   const processQrData = async (decodedText) => {
-    if (processing) return;
+    if (isProcessingRef.current) return;
+    isProcessingRef.current = true;
     setProcessing(true);
     setErrorMessage('');
+
+    // Immediately stop camera scanner synchronously to prevent duplicate frame triggers
+    if (scannerInstanceRef.current) {
+      try {
+        await scannerInstanceRef.current.stop();
+      } catch (_) {}
+    }
 
     try {
       // 1. Try JSON payload
@@ -43,15 +52,16 @@ export const QrCodeScanner = ({ onLinked, onClose }) => {
       });
 
       showToast('Successfully linked to patient!', 'success');
-      if (scannerInstanceRef.current?.isScanning) {
-        await scannerInstanceRef.current.stop();
-      }
       onLinked?.(res.data);
     } catch (err) {
+      isProcessingRef.current = false;
+      setProcessing(false);
       setErrorMessage(err.message || 'Failed to link via QR code.');
       showToast(err.message || 'Linking failed', 'error');
-    } finally {
-      setProcessing(false);
+      // Re-initialize camera scanner if still on camera tab so user can retry
+      if (activeTab === 'camera') {
+        setTimeout(() => startScanner(), 500);
+      }
     }
   };
 

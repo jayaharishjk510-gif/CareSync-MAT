@@ -8,6 +8,7 @@ import {
   AlertCircle,
   Save,
   CheckCircle2,
+  Check,
   X
 } from 'lucide-react';
 import { apiClient } from '../api/client';
@@ -18,6 +19,13 @@ import { EmptyState } from '../components/common/EmptyState';
 import { Badge } from '../components/common/Badge';
 import { useAuth } from '../context/AuthContext';
 import { CaregiverPatientBar } from '../components/common/CaregiverPatientBar';
+
+const ROUTINE_SLOTS = [
+  { id: 'morning', label: 'Morning', defaultTime: '08:00', icon: '🌅', desc: '08:00 AM' },
+  { id: 'afternoon', label: 'Afternoon', defaultTime: '13:00', icon: '☀️', desc: '01:00 PM' },
+  { id: 'evening', label: 'Evening', defaultTime: '18:00', icon: '🌇', desc: '06:00 PM' },
+  { id: 'night', label: 'Night', defaultTime: '21:00', icon: '🌙', desc: '09:00 PM' },
+];
 
 export const SchedulesPage = () => {
   const { isPatient, isCaregiver } = useAuth();
@@ -32,11 +40,15 @@ export const SchedulesPage = () => {
   const [submitting, setSubmitting] = useState(false);
   const [selectedPatientId, setSelectedPatientId] = useState('');
 
+  const [timingMode, setTimingMode] = useState('slots'); // 'slots' | 'exact'
+  const [selectedSlots, setSelectedSlots] = useState(['morning']);
+
   // New schedule form state
   const [formData, setFormData] = useState({
     medicationId: selectedMedFilter || '',
     timesOfDay: ['08:00'],
     newTime: '12:00',
+    foodTiming: 'before_food', // 'before_food' | 'after_food' | 'anytime'
     daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
     startDate: new Date().toISOString().split('T')[0],
     endDate: '',
@@ -67,6 +79,33 @@ export const SchedulesPage = () => {
   useEffect(() => {
     fetchData();
   }, [selectedPatientId]);
+
+  const handleTimingModeSwitch = (mode) => {
+    setTimingMode(mode);
+    if (mode === 'slots') {
+      const matched = ROUTINE_SLOTS.filter((s) => formData.timesOfDay.includes(s.defaultTime)).map((s) => s.id);
+      const active = matched.length > 0 ? matched : ['morning'];
+      setSelectedSlots(active);
+      const times = active.map((slotId) => ROUTINE_SLOTS.find((s) => s.id === slotId)?.defaultTime).sort();
+      setFormData((prev) => ({ ...prev, timesOfDay: times }));
+    }
+  };
+
+  const toggleRoutineSlot = (slotId, defaultTime) => {
+    let nextSlots;
+    if (selectedSlots.includes(slotId)) {
+      if (selectedSlots.length <= 1) {
+        showToast('Please select at least one routine slot.', 'error');
+        return;
+      }
+      nextSlots = selectedSlots.filter((s) => s !== slotId);
+    } else {
+      nextSlots = [...selectedSlots, slotId];
+    }
+    setSelectedSlots(nextSlots);
+    const times = nextSlots.map((id) => ROUTINE_SLOTS.find((s) => s.id === id)?.defaultTime).sort();
+    setFormData((prev) => ({ ...prev, timesOfDay: times }));
+  };
 
   const handleAddTime = () => {
     if (!formData.newTime) return;
@@ -117,7 +156,10 @@ export const SchedulesPage = () => {
         method: 'POST',
         body: JSON.stringify({
           medicationId: formData.medicationId,
+          timingMode,
+          timingSlots: timingMode === 'slots' ? selectedSlots : [],
           timesOfDay: formData.timesOfDay,
+          foodTiming: formData.foodTiming,
           daysOfWeek: formData.daysOfWeek,
           startDate: formData.startDate,
           endDate: formData.endDate || null,
@@ -231,6 +273,21 @@ export const SchedulesPage = () => {
                     {med?.dosageAmount} {med?.dosageUnit} • <span className="capitalize">{med?.form}</span>
                   </p>
 
+                  {/* Food Timing Badge */}
+                  {((schedule.foodTiming || med?.foodTiming) === 'before_food' || (schedule.foodTiming || med?.foodTiming) === 'after_food') && (
+                    <div className="mt-2.5">
+                      {(schedule.foodTiming || med?.foodTiming) === 'before_food' ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-700 text-[11px] font-extrabold border border-emerald-200">
+                          🥗 BEFORE FOOD
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-50 text-amber-700 text-[11px] font-extrabold border border-amber-200">
+                          🍲 AFTER FOOD
+                        </span>
+                      )}
+                    </div>
+                  )}
+
                   {/* Dose Times Chips */}
                   <div className="mt-4">
                     <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">
@@ -327,43 +384,140 @@ export const SchedulesPage = () => {
             </select>
           </div>
 
-          {/* Dose Times Picker */}
+          {/* Food Requirement: BEFORE FOOD vs AFTER FOOD */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-              Daily Dose Times (24-Hour Format)
+              Food Requirement *
             </label>
-            <div className="flex gap-2 mb-2">
-              <input
-                type="time"
-                value={formData.newTime}
-                onChange={(e) => setFormData({ ...formData, newTime: e.target.value })}
-                className="px-3 py-2 rounded-xl border border-slate-200 text-sm"
-              />
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={handleAddTime}
-                className="px-4 py-2 rounded-xl bg-slate-900 text-white font-semibold text-xs hover:bg-slate-800"
+                onClick={() => setFormData({
+                  ...formData,
+                  foodTiming: formData.foodTiming === 'before_food' ? 'anytime' : 'before_food'
+                })}
+                className={`py-2 px-3 rounded-xl border-2 flex items-center justify-center gap-2 text-xs font-bold transition-all ${
+                  formData.foodTiming === 'before_food'
+                    ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
+                    : 'bg-emerald-50/70 border-emerald-200 text-emerald-800 hover:bg-emerald-100'
+                }`}
               >
-                + Add Time
+                <span>🥗</span>
+                <span>BEFORE FOOD</span>
+                {formData.foodTiming === 'before_food' && <Check className="w-3.5 h-3.5 ml-auto" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFormData({
+                  ...formData,
+                  foodTiming: formData.foodTiming === 'after_food' ? 'anytime' : 'after_food'
+                })}
+                className={`py-2 px-3 rounded-xl border-2 flex items-center justify-center gap-2 text-xs font-bold transition-all ${
+                  formData.foodTiming === 'after_food'
+                    ? 'bg-amber-600 border-amber-600 text-white shadow-xs'
+                    : 'bg-amber-50/70 border-amber-200 text-amber-800 hover:bg-amber-100'
+                }`}
+              >
+                <span>🍲</span>
+                <span>AFTER FOOD</span>
+                {formData.foodTiming === 'after_food' && <Check className="w-3.5 h-3.5 ml-auto" />}
               </button>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {formData.timesOfDay.map((t) => (
-                <span
-                  key={t}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-brand-50 text-brand-800 border border-brand-200 text-xs font-bold"
-                >
-                  {t}
+          </div>
+
+          {/* Timing Option: Morning/Afternoon/Evening/Night vs Time Based */}
+          <div className="space-y-2">
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+              Timing Option *
+            </label>
+            <div className="grid grid-cols-2 p-1 bg-slate-100 rounded-xl border border-slate-200/80">
+              <button
+                type="button"
+                onClick={() => handleTimingModeSwitch('slots')}
+                className={`py-1.5 px-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1 ${
+                  timingMode === 'slots'
+                    ? 'bg-white text-blue-600 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <span>🌅</span>
+                <span className="truncate">Morning / Afternoon / Evening / Night</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleTimingModeSwitch('exact')}
+                className={`py-1.5 px-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1 ${
+                  timingMode === 'exact'
+                    ? 'bg-white text-blue-600 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <span>⏰</span>
+                <span className="truncate">Time Based</span>
+              </button>
+            </div>
+
+            {timingMode === 'slots' ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                {ROUTINE_SLOTS.map((slot) => {
+                  const isSelected = selectedSlots.includes(slot.id);
+                  return (
+                    <button
+                      key={slot.id}
+                      type="button"
+                      onClick={() => toggleRoutineSlot(slot.id, slot.defaultTime)}
+                      className={`p-2.5 rounded-xl border-2 text-left transition-all ${
+                        isSelected
+                          ? 'border-blue-600 bg-blue-50 text-blue-950 font-bold'
+                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-lg">{slot.icon}</span>
+                        {isSelected && <Check className="w-3.5 h-3.5 text-blue-600" />}
+                      </div>
+                      <p className="text-xs font-bold mt-1">{slot.label}</p>
+                      <p className="text-[10px] text-slate-400">{slot.desc}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div>
+                <div className="flex gap-2 mb-2">
+                  <input
+                    type="time"
+                    value={formData.newTime}
+                    onChange={(e) => setFormData({ ...formData, newTime: e.target.value })}
+                    className="px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                  />
                   <button
                     type="button"
-                    onClick={() => handleRemoveTime(t)}
-                    className="hover:text-rose-600"
+                    onClick={handleAddTime}
+                    className="px-4 py-2 rounded-xl bg-slate-900 text-white font-semibold text-xs hover:bg-slate-800"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    + Add Time
                   </button>
-                </span>
-              ))}
-            </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {formData.timesOfDay.map((t) => (
+                    <span
+                      key={t}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-brand-50 text-brand-800 border border-brand-200 text-xs font-bold"
+                    >
+                      {t}
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveTime(t)}
+                        className="hover:text-rose-600"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Days of Week */}

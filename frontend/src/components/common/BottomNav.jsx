@@ -23,7 +23,7 @@ export const BottomNav = () => {
       icon: BarChart2
     },
     {
-      name: 'Caregivers',
+      name: isCaregiver ? 'Patients' : 'Caregivers',
       path: '/caregivers',
       icon: Users
     },

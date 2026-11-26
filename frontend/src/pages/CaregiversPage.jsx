@@ -169,10 +169,10 @@ export const CaregiversPage = () => {
       {/* 1. Header (Sample Match) */}
       <div className="space-y-1">
         <h1 className="text-2xl sm:text-3xl font-black text-[#172554] tracking-tight">
-          Caregivers
+          {isCaregiver ? 'Patients' : 'Caregivers'}
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 font-medium">
-          Stay connected and keep them informed
+          {isCaregiver ? 'Monitor and manage your linked patients' : 'Stay connected and keep them informed'}
         </p>
       </div>
 
@@ -180,10 +180,12 @@ export const CaregiversPage = () => {
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-blue-100 via-blue-150 to-blue-200 p-5 sm:p-6 border border-blue-200/50 shadow-xs flex items-center justify-between">
         <div className="space-y-1 z-10 max-w-xs">
           <h2 className="text-base sm:text-lg font-extrabold text-[#172554] tracking-tight">
-            Your Care Network
+            {isCaregiver ? 'Your Linked Patients' : 'Your Care Network'}
           </h2>
           <p className="text-xs text-slate-600 font-medium leading-relaxed">
-            Add family members or caregivers to receive updates with your consent.
+            {isCaregiver
+              ? 'Manage linked family members and respond to patient care requests.'
+              : 'Add family members or caregivers to receive updates with your consent.'}
           </p>
         </div>
 
@@ -272,10 +274,11 @@ export const CaregiversPage = () => {
         ) : (
           <div className="space-y-2.5">
             {caregivers.map((cg, index) => {
-              const cgUser = cg.caregiverId || {};
-              const name = cgUser.name || (index === 0 ? 'Amma' : index === 1 ? 'Appa' : cg.invitedEmail?.split('@')[0]);
-              const phone = cgUser.phone || (index === 0 ? '+91 98765 43210' : index === 1 ? '+91 87654 32109' : '+91 90000 00000');
+              const person = isPatient ? (cg.caregiverId || {}) : (cg.patientId || {});
+              const name = person.name || (isPatient ? (index === 0 ? 'Amma' : index === 1 ? 'Appa' : cg.invitedEmail?.split('@')[0]) : (cg.patientId?.name || 'Patient'));
+              const phone = person.phone || (isPatient ? (index === 0 ? '+91 98765 43210' : index === 1 ? '+91 87654 32109' : '+91 90000 00000') : (person.email || 'Connected Patient'));
               const avatarBg = index % 2 === 0 ? 'bg-pink-100 text-pink-700' : 'bg-blue-100 text-[#2563EB]';
+              const isConsentActive = cg.patientConsentGranted !== false;
 
               return (
                 <div
@@ -316,9 +319,13 @@ export const CaregiversPage = () => {
 
                   {/* Active Status Badge + Arrow */}
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200/80">
+                    <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold border ${
+                      isConsentActive
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+                        : 'bg-amber-50 text-amber-700 border-amber-200/80'
+                    }`}>
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      Active
+                      {isConsentActive ? 'Active' : 'Consent Paused'}
                     </span>
                     <ChevronRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
                   </div>
@@ -507,78 +514,126 @@ export const CaregiversPage = () => {
       <Modal
         isOpen={permissionsModalOpen}
         onClose={() => setPermissionsModalOpen(false)}
-        title="Caregiver Permissions & Consent"
+        title={isPatient ? 'Caregiver Permissions & Consent' : 'Patient Connection & Permissions'}
       >
         {selectedRel && (
           <div className="space-y-4 text-xs">
-            {/* Global Consent Toggle */}
+            {/* Global Consent */}
             <div className="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-200 flex items-center justify-between">
               <div>
                 <h4 className="font-bold text-slate-800">Consent Authorization</h4>
-                <p className="text-[11px] text-slate-500">Allow this caregiver to access your health records</p>
+                <p className="text-[11px] text-slate-500">
+                  {isPatient
+                    ? 'Allow this caregiver to access your health records'
+                    : 'Sharing permission granted by the patient'}
+                </p>
               </div>
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={selectedRel.patientConsentGranted}
-                  onChange={(e) =>
-                    setSelectedRel((prev) => ({
-                      ...prev,
-                      patientConsentGranted: e.target.checked
-                    }))
-                  }
-                  className="sr-only peer"
-                />
-                <div className="w-10 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#2563EB]"></div>
-              </label>
+              {isPatient ? (
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={selectedRel.patientConsentGranted}
+                    onChange={(e) =>
+                      setSelectedRel((prev) => ({
+                        ...prev,
+                        patientConsentGranted: e.target.checked
+                      }))
+                    }
+                    className="sr-only peer"
+                  />
+                  <div className="w-10 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#2563EB]"></div>
+                </label>
+              ) : (
+                <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                  selectedRel.patientConsentGranted !== false
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-amber-100 text-amber-800'
+                }`}>
+                  {selectedRel.patientConsentGranted !== false ? 'Active & Granted' : 'Paused / Revoked'}
+                </span>
+              )}
             </div>
 
-            {/* Permissions Checkboxes */}
+            {/* Permissions */}
             <div className="space-y-2 pt-1">
-              <label className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-slate-100 cursor-pointer">
-                <span className="font-semibold text-slate-700">View Today's Schedules & Doses</span>
-                <input
-                  type="checkbox"
-                  checked={selectedRel.permissions?.viewSchedules}
-                  onChange={(e) =>
-                    setSelectedRel((prev) => ({
-                      ...prev,
-                      permissions: { ...prev.permissions, viewSchedules: e.target.checked }
-                    }))
-                  }
-                  className="w-4 h-4 rounded text-[#2563EB] focus:ring-blue-500"
-                />
-              </label>
+              {isPatient ? (
+                <>
+                  <label className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-slate-100 cursor-pointer">
+                    <span className="font-semibold text-slate-700">View Today's Schedules & Doses</span>
+                    <input
+                      type="checkbox"
+                      checked={selectedRel.permissions?.viewSchedules}
+                      onChange={(e) =>
+                        setSelectedRel((prev) => ({
+                          ...prev,
+                          permissions: { ...prev.permissions, viewSchedules: e.target.checked }
+                        }))
+                      }
+                      className="w-4 h-4 rounded text-[#2563EB] focus:ring-blue-500"
+                    />
+                  </label>
 
-              <label className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-slate-100 cursor-pointer">
-                <span className="font-semibold text-slate-700">Receive Missed Dose Alerts (SMS & Email)</span>
-                <input
-                  type="checkbox"
-                  checked={selectedRel.permissions?.receiveMissedDoseAlerts}
-                  onChange={(e) =>
-                    setSelectedRel((prev) => ({
-                      ...prev,
-                      permissions: { ...prev.permissions, receiveMissedDoseAlerts: e.target.checked }
-                    }))
-                  }
-                  className="w-4 h-4 rounded text-[#2563EB] focus:ring-blue-500"
-                />
-              </label>
+                  <label className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-slate-100 cursor-pointer">
+                    <span className="font-semibold text-slate-700">Receive Missed Dose Alerts (SMS & Email)</span>
+                    <input
+                      type="checkbox"
+                      checked={selectedRel.permissions?.receiveMissedDoseAlerts}
+                      onChange={(e) =>
+                        setSelectedRel((prev) => ({
+                          ...prev,
+                          permissions: { ...prev.permissions, receiveMissedDoseAlerts: e.target.checked }
+                        }))
+                      }
+                      className="w-4 h-4 rounded text-[#2563EB] focus:ring-blue-500"
+                    />
+                  </label>
 
-              <label className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-slate-100 cursor-pointer">
-                <span className="font-semibold text-slate-700">Receive Low-Stock Pharmacy Alerts</span>
-                <input
-                  type="checkbox"
-                  checked={selectedRel.permissions?.receiveLowStockAlerts}
-                  onChange={(e) =>
-                    setSelectedRel((prev) => ({
-                      ...prev,
-                      permissions: { ...prev.permissions, receiveLowStockAlerts: e.target.checked }
-                    }))
-                  }
-                  className="w-4 h-4 rounded text-[#2563EB] focus:ring-blue-500"
-                />
-              </label>
+                  <label className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-slate-100 cursor-pointer">
+                    <span className="font-semibold text-slate-700">Receive Low-Stock Pharmacy Alerts</span>
+                    <input
+                      type="checkbox"
+                      checked={selectedRel.permissions?.receiveLowStockAlerts}
+                      onChange={(e) =>
+                        setSelectedRel((prev) => ({
+                          ...prev,
+                          permissions: { ...prev.permissions, receiveLowStockAlerts: e.target.checked }
+                        }))
+                      }
+                      className="w-4 h-4 rounded text-[#2563EB] focus:ring-blue-500"
+                    />
+                  </label>
+                </>
+              ) : (
+                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                  <div className="flex items-center justify-between text-slate-700 font-medium">
+                    <span>Daily Schedule Access:</span>
+                    <span className={`font-bold ${selectedRel.permissions?.viewSchedules !== false ? 'text-emerald-700' : 'text-slate-400'}`}>
+                      {selectedRel.permissions?.viewSchedules !== false ? 'Allowed' : 'Restricted'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-slate-700 font-medium">
+                    <span>Adherence Stats Access:</span>
+                    <span className={`font-bold ${selectedRel.permissions?.viewAdherence !== false ? 'text-emerald-700' : 'text-slate-400'}`}>
+                      {selectedRel.permissions?.viewAdherence !== false ? 'Allowed' : 'Restricted'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-slate-700 font-medium">
+                    <span>Missed Dose Alerts:</span>
+                    <span className={`font-bold ${selectedRel.permissions?.receiveMissedDoseAlerts !== false ? 'text-emerald-700' : 'text-slate-400'}`}>
+                      {selectedRel.permissions?.receiveMissedDoseAlerts !== false ? 'Active' : 'Disabled'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-slate-700 font-medium">
+                    <span>Low Stock Pharmacy Alerts:</span>
+                    <span className={`font-bold ${selectedRel.permissions?.receiveLowStockAlerts !== false ? 'text-emerald-700' : 'text-slate-400'}`}>
+                      {selectedRel.permissions?.receiveLowStockAlerts !== false ? 'Active' : 'Disabled'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 pt-1 border-t border-slate-200/60">
+                    Sharing permissions are managed directly by your patient in their settings.
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* Actions */}
@@ -589,7 +644,7 @@ export const CaregiversPage = () => {
                 className="text-xs font-bold text-rose-600 hover:text-rose-700 flex items-center gap-1"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                Unlink Caregiver
+                {isPatient ? 'Unlink Caregiver' : 'Disconnect from Patient'}
               </button>
 
               <div className="flex items-center gap-2">
@@ -598,16 +653,18 @@ export const CaregiversPage = () => {
                   onClick={() => setPermissionsModalOpen(false)}
                   className="px-3.5 py-1.5 rounded-xl border border-slate-200 text-slate-600 font-bold"
                 >
-                  Cancel
+                  {isPatient ? 'Cancel' : 'Close'}
                 </button>
-                <button
-                  type="button"
-                  onClick={handleSaveConsent}
-                  disabled={savingConsent}
-                  className="px-4 py-1.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white font-bold shadow-xs flex items-center gap-1.5"
-                >
-                  {savingConsent ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Save Changes'}
-                </button>
+                {isPatient && (
+                  <button
+                    type="button"
+                    onClick={handleSaveConsent}
+                    disabled={savingConsent}
+                    className="px-4 py-1.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white font-bold shadow-xs flex items-center gap-1.5"
+                  >
+                    {savingConsent ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Save Changes'}
+                  </button>
+                )}
               </div>
             </div>
           </div>

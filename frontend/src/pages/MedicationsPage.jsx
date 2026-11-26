@@ -204,6 +204,21 @@ export const MedicationsPage = () => {
                     </Badge>
                   </div>
 
+                  {/* Food Requirement Badge */}
+                  {(med.foodTiming === 'before_food' || med.foodTiming === 'after_food') && (
+                    <div className="mt-3">
+                      {med.foodTiming === 'before_food' ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-700 text-[11px] font-extrabold border border-emerald-200">
+                          🥗 BEFORE FOOD
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-50 text-amber-700 text-[11px] font-extrabold border border-amber-200">
+                          🍲 AFTER FOOD
+                        </span>
+                      )}
+                    </div>
+                  )}
+
                   {med.instructions && (
                     <p className="mt-3.5 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-100">
                       💡 {med.instructions}

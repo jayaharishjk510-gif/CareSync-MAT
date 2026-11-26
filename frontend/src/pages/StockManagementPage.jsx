@@ -78,6 +78,7 @@ export const StockManagementPage = () => {
           medicationId: refillMedId,
           quantityAdded: Number(quantityAdded),
           notes,
+          patientId: selectedPatientId || undefined,
         }),
       });
 

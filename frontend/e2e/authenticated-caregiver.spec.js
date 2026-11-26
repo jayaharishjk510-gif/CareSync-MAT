@@ -38,7 +38,7 @@ test.describe('Authenticated Caregiver Flows', () => {
     const bottomNav = page.locator('nav.fixed.bottom-0');
     await expect(bottomNav).toBeVisible();
     await expect(bottomNav.getByRole('link', { name: 'Home' })).toBeVisible();
-    await expect(bottomNav.getByRole('link', { name: 'Caregivers' })).toBeVisible();
+    await expect(bottomNav.getByRole('link', { name: 'Patients' })).toBeVisible();
     await expect(bottomNav.getByRole('link', { name: 'Profile' })).toBeVisible();
   });
 
@@ -66,5 +66,19 @@ test.describe('Authenticated Caregiver Flows', () => {
     await expect(tokenInput).toBeVisible();
     await expect(page.getByRole('button', { name: /Connect to Patient/i })).toBeVisible();
   });
-});
 
+  test('should display Caregivers page customized for Caregiver role with Linked Patients', async ({ page }) => {
+    await page.goto('/caregivers');
+
+    // Header & Hero
+    await expect(page.locator('h1')).toContainText('Patients');
+    await expect(page.locator('h2', { hasText: /Your (Care Network|Linked Patients)/i })).toBeVisible();
+
+    // Section title should adapt to Linked Patients for caregiver role
+    await expect(page.locator('h3', { hasText: /Linked Patients/i })).toBeVisible();
+
+    // Link with QR button should be visible
+    const scanQrLink = page.getByRole('link', { name: /QR/i });
+    await expect(scanQrLink).toBeVisible();
+  });
+});

@@ -21,7 +21,9 @@ import {
   CheckCircle2,
   AlertCircle,
   Smartphone,
-  Download
+  Download,
+  Check,
+  RefreshCw
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
@@ -44,10 +46,12 @@ export const ProfileSettingsPage = () => {
   const [name, setName] = useState(user?.name || '');
   const [phone, setPhone] = useState(user?.phone || '');
   const [timeZone, setTimeZone] = useState(user?.timeZone || 'UTC');
+  const [role, setRole] = useState(user?.role || 'patient');
   const [dateOfBirth, setDateOfBirth] = useState(
     user?.dateOfBirth ? user.dateOfBirth.split('T')[0] : ''
   );
   const [saving, setSaving] = useState(false);
+  const [switchingRole, setSwitchingRole] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState(getNotificationPermission());
   const [testingNotif, setTestingNotif] = useState(false);
@@ -83,6 +87,7 @@ export const ProfileSettingsPage = () => {
       setName(user.name || '');
       setPhone(user.phone || '');
       setTimeZone(user.timeZone || 'UTC');
+      setRole(user.role || 'patient');
       setDateOfBirth(user.dateOfBirth ? user.dateOfBirth.split('T')[0] : '');
     }
   }, [user]);
@@ -92,8 +97,26 @@ export const ProfileSettingsPage = () => {
     setName(user?.name || '');
     setPhone(user?.phone || '');
     setTimeZone(user?.timeZone || 'UTC');
+    setRole(user?.role || 'patient');
     setDateOfBirth(user?.dateOfBirth ? user.dateOfBirth.split('T')[0] : '');
     setIsEditing(false);
+  };
+
+  const handleQuickRoleSwitch = async () => {
+    const targetRole = user?.role === 'patient' ? 'caregiver' : 'patient';
+    const targetLabel = targetRole === 'patient' ? 'Patient' : 'Caregiver';
+    if (!window.confirm(`Switch your account role to ${targetLabel}? Your dashboard, menu, and features will update immediately.`)) {
+      return;
+    }
+    setSwitchingRole(true);
+    try {
+      await updateProfile({ role: targetRole });
+      showToast(`Account role switched to ${targetLabel} successfully!`, 'success');
+    } catch (err) {
+      showToast('Failed to switch role: ' + err.message, 'error');
+    } finally {
+      setSwitchingRole(false);
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -104,9 +127,10 @@ export const ProfileSettingsPage = () => {
         name,
         phone,
         timeZone,
-        dateOfBirth: dateOfBirth || undefined,
+        role,
+        dateOfBirth: role === 'patient' ? (dateOfBirth || undefined) : undefined,
       });
-      showToast('Profile updated successfully', 'success');
+      showToast(`Profile updated! Role is now ${role === 'patient' ? 'Patient' : 'Caregiver'}.`, 'success');
       setIsEditing(false);
     } catch (err) {
       showToast(err.message || 'Failed to update profile', 'error');
@@ -227,28 +251,136 @@ export const ProfileSettingsPage = () => {
                   <span>{user?.timeZone || 'UTC'}</span>
                 </div>
               </div>
-            </div>
 
-            {isPatient && (
               <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100/80">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                  Date of Birth
+                  Account Role
                 </span>
-                <div className="flex items-center gap-2 text-sm font-semibold text-[#172554]">
-                  <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
-                  <span>
-                    {user?.dateOfBirth ? formatDisplayDate(user.dateOfBirth) : 'Not provided'}
-                    {user?.dateOfBirth && (
-                      <span className="text-xs text-slate-400 font-normal ml-1.5">(DD/MM/YYYY)</span>
-                    )}
-                  </span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[#172554]">
+                    <Shield className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span className="capitalize">{user?.role || 'Patient'}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing(true)}
+                    className="text-[11px] font-bold text-[#2563EB] hover:underline"
+                  >
+                    Change
+                  </button>
                 </div>
               </div>
-            )}
+
+              {isPatient && (
+                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100/80">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                    Date of Birth
+                  </span>
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[#172554]">
+                    <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span>
+                      {user?.dateOfBirth ? formatDisplayDate(user.dateOfBirth) : 'Not provided'}
+                      {user?.dateOfBirth && (
+                        <span className="text-xs text-slate-400 font-normal ml-1.5">(DD/MM/YYYY)</span>
+                      )}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Quick Role Switch Banner */}
+            <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-xs">
+                <p className="font-bold text-[#172554] flex items-center gap-1.5">
+                  <RefreshCw className="w-3.5 h-3.5 text-[#2563EB]" />
+                  <span>Wrong role selected during signup?</span>
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Currently active as a <strong className="capitalize text-slate-700">{user?.role || 'patient'}</strong>.
+                  You can switch to {user?.role === 'patient' ? 'Caregiver' : 'Patient'} anytime.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleQuickRoleSwitch}
+                disabled={switchingRole}
+                className="px-4 py-2 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 text-[#2563EB] font-bold text-xs shadow-2xs transition-all flex items-center justify-center gap-1.5 shrink-0 active:scale-98"
+              >
+                {switchingRole ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5" />
+                )}
+                <span>Switch to {user?.role === 'patient' ? 'Caregiver' : 'Patient'}</span>
+              </button>
+            </div>
           </div>
         ) : (
           /* Edit Mode (Editable input fields with Save & Cancel) */
           <form onSubmit={handleSubmit} className="space-y-4 animate-fade-in">
+            {/* Account Role Selector */}
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                Account Role
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setRole('patient')}
+                  className={`p-3 rounded-2xl border text-left transition-all flex items-start gap-3 ${
+                    role === 'patient'
+                      ? 'bg-blue-50/80 border-[#2563EB] ring-2 ring-[#2563EB]/20'
+                      : 'bg-white border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <div
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                      role === 'patient' ? 'bg-[#2563EB] text-white' : 'bg-slate-100 text-slate-500'
+                    }`}
+                  >
+                    <User className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-1.5 font-bold text-xs text-[#172554]">
+                      <span>Patient</span>
+                      {role === 'patient' && <Check className="w-3.5 h-3.5 text-[#2563EB]" />}
+                    </div>
+                    <p className="text-[10px] text-slate-500 mt-0.5 leading-tight">
+                      Track personal medications & doses
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setRole('caregiver')}
+                  className={`p-3 rounded-2xl border text-left transition-all flex items-start gap-3 ${
+                    role === 'caregiver'
+                      ? 'bg-blue-50/80 border-[#2563EB] ring-2 ring-[#2563EB]/20'
+                      : 'bg-white border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <div
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                      role === 'caregiver' ? 'bg-[#2563EB] text-white' : 'bg-slate-100 text-slate-500'
+                    }`}
+                  >
+                    <Users className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-1.5 font-bold text-xs text-[#172554]">
+                      <span>Caregiver</span>
+                      {role === 'caregiver' && <Check className="w-3.5 h-3.5 text-[#2563EB]" />}
+                    </div>
+                    <p className="text-[10px] text-slate-500 mt-0.5 leading-tight">
+                      Monitor family members & adherence
+                    </p>
+                  </div>
+                </button>
+              </div>
+            </div>
+
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
                 Full Name
@@ -313,8 +445,8 @@ export const ProfileSettingsPage = () => {
               </div>
             </div>
 
-            {/* Native Date of Birth Picker for Patient */}
-            {isPatient && (
+            {/* Native Date of Birth Picker (Shown when role is Patient) */}
+            {role === 'patient' && (
               <div className="pt-1">
                 <DobPicker
                   value={dateOfBirth}

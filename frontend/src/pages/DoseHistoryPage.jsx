@@ -93,7 +93,7 @@ export const DoseHistoryPage = () => {
               Adherence Rate
             </span>
             <p className="mt-2 text-3xl font-black text-brand-600">
-              {summary.adherenceRate || 100}%
+              {summary.adherenceRate ?? 100}%
             </p>
             <p className="mt-1 text-xs text-slate-500">
               {summary.takenDoses || 0} taken • {summary.missedDoses || 0} missed
@@ -227,7 +227,19 @@ export const DoseHistoryPage = () => {
                 {doses.map((dose) => (
                   <tr key={dose._id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="py-3 px-3 font-bold text-slate-800">
-                      {dose.medicationId?.name}
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span>{dose.medicationId?.name}</span>
+                        {dose.medicationId?.foodTiming === 'before_food' && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            Before Food
+                          </span>
+                        )}
+                        {dose.medicationId?.foodTiming === 'after_food' && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-50 text-amber-700 border border-amber-200">
+                            After Food
+                          </span>
+                        )}
+                      </div>
                       <span className="block text-[11px] font-normal text-slate-400">
                         {dose.medicationId?.dosageAmount} {dose.medicationId?.dosageUnit}
                       </span>

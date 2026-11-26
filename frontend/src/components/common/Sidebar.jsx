@@ -38,7 +38,7 @@ export const Sidebar = ({ mobileOpen, setMobileOpen }) => {
     { name: 'Patient Schedules & Doses', path: '/today', icon: CalendarCheck },
     { name: 'Adherence Reports', path: '/history', icon: LineChart },
     { name: 'Stock Monitoring', path: '/stock', icon: PackageCheck },
-    { name: 'Caregiver Invitations', path: '/caregivers', icon: UserCheck },
+    { name: 'Patients', path: '/caregivers', icon: Users },
     { name: 'Notifications', path: '/notifications', icon: Bell, badge: unreadCount },
     { name: 'Profile & Settings', path: '/profile', icon: Settings },
   ];

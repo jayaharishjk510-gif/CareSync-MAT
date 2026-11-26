@@ -45,55 +45,57 @@ const getCurrentUser = () => {
 };
 
 // ==========================================
-// IN-MEMORY CLIENT CACHE (Fast Mobile Navigation)
+// HIGH-SPEED CLIENT CACHE & SWR (Instant Tab Navigation)
 // ==========================================
 const apiCache = new Map();
-const CACHE_TTL_MS = 20000;
+const inFlightRequests = new Map();
+const CACHE_FRESH_MS = 45000; // 45 seconds strictly fresh
+const SWR_WINDOW_MS = 10 * 60 * 1000; // 10 minutes Stale-While-Revalidate window
+
+const getCachedData = (key) => {
+  const inMem = apiCache.get(key);
+  if (inMem) return inMem;
+  try {
+    const stored = sessionStorage.getItem(`cs_cache_${key}`);
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      apiCache.set(key, parsed);
+      return parsed;
+    }
+  } catch (_) {}
+  return null;
+};
+
+const setCachedData = (key, data) => {
+  const entry = { timestamp: Date.now(), data };
+  apiCache.set(key, entry);
+  try {
+    sessionStorage.setItem(`cs_cache_${key}`, JSON.stringify(entry));
+  } catch (_) {}
+};
 
 export const clearApiCache = (filterPrefix = '') => {
   if (!filterPrefix) {
     apiCache.clear();
+    try {
+      const keys = Object.keys(sessionStorage);
+      for (const k of keys) {
+        if (k.startsWith('cs_cache_')) sessionStorage.removeItem(k);
+      }
+    } catch (_) {}
   } else {
     for (const key of apiCache.keys()) {
-      if (key.startsWith(filterPrefix)) {
+      if (key.includes(filterPrefix)) {
         apiCache.delete(key);
+        try {
+          sessionStorage.removeItem(`cs_cache_${key}`);
+        } catch (_) {}
       }
     }
   }
 };
 
-export const apiClient = async (endpoint, options = {}) => {
-  const method = (options.method || 'GET').toUpperCase();
-  const rawBody = options.body ? (typeof options.body === 'string' ? JSON.parse(options.body) : options.body) : {};
-  const [pathname, queryString] = endpoint.split('?');
-  const params = new URLSearchParams(queryString || '');
-  const currentUser = getCurrentUser();
-
-  // Invalidate cache on mutations
-  if (method !== 'GET') {
-    if (pathname.includes('/doses/') || pathname.includes('/stock/') || pathname.includes('/medications')) {
-      clearApiCache('GET_/doses');
-      clearApiCache('GET_/stock');
-      clearApiCache('GET_/medications');
-      clearApiCache('GET_/adherence');
-    }
-    if (pathname.includes('/caregivers')) {
-      clearApiCache('GET_/caregivers');
-    }
-    if (pathname.includes('/notifications')) {
-      clearApiCache('GET_/notifications');
-    }
-  }
-
-  // Cache lookup for idempotent GET requests
-  const cacheKey = `${method}_${endpoint}_${currentUser?._id || currentUser?.uid || 'anon'}`;
-  if (method === 'GET') {
-    const cached = apiCache.get(cacheKey);
-    if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
-      return cached.data;
-    }
-  }
-
+const executeApiCall = async (pathname, queryString, params, method, rawBody, currentUser) => {
   try {
     let result = null;
 
@@ -221,8 +223,9 @@ export const apiClient = async (endpoint, options = {}) => {
       const res = await getStockOverview(targetPatientId);
       result = { success: true, data: res };
     } else if (pathname === '/stock/refill' && method === 'POST') {
-      const patientId = currentUser?._id || currentUser?.uid;
-      const res = await addRefill(patientId, rawBody.medicationId, rawBody.quantityAdded, rawBody.notes, patientId);
+      const patientId = rawBody.patientId || (currentUser?.role === 'patient' ? (currentUser._id || currentUser.uid) : rawBody.patientId) || (currentUser?._id || currentUser?.uid);
+      const recordedBy = currentUser?._id || currentUser?.uid;
+      const res = await addRefill(patientId, rawBody.medicationId, rawBody.quantityAdded, rawBody.notes, recordedBy);
       clearApiCache();
       result = { success: true, message: 'Stock refill recorded', data: res };
     } else if (pathname === '/stock/refills' && method === 'GET') {
@@ -338,13 +341,93 @@ export const apiClient = async (endpoint, options = {}) => {
       result = { success: true, data: {} };
     }
 
-    if (method === 'GET') {
-      apiCache.set(cacheKey, { timestamp: Date.now(), data: result });
-    }
-
     return result;
   } catch (error) {
-    console.error(`[Firestore API Error] ${method} ${endpoint}:`, error.message);
+    console.error(`[Firestore API Error] ${method} ${pathname}:`, error.message);
     throw error;
   }
+};
+
+export const apiClient = async (endpoint, options = {}) => {
+  const method = (options.method || 'GET').toUpperCase();
+  const rawBody = options.body ? (typeof options.body === 'string' ? JSON.parse(options.body) : options.body) : {};
+  const [pathname, queryString] = endpoint.split('?');
+  const params = new URLSearchParams(queryString || '');
+  const currentUser = getCurrentUser();
+
+  // Invalidate cache on mutations
+  if (method !== 'GET') {
+    if (pathname.includes('/doses/') || pathname.includes('/stock/') || pathname.includes('/medications')) {
+      clearApiCache('GET_/doses');
+      clearApiCache('GET_/stock');
+      clearApiCache('GET_/medications');
+      clearApiCache('GET_/adherence');
+      clearApiCache('GET_/schedules');
+    }
+    if (pathname.includes('/caregivers')) {
+      clearApiCache('GET_/caregivers');
+    }
+    if (pathname.includes('/notifications')) {
+      clearApiCache('GET_/notifications');
+    }
+    if (pathname.includes('/auth/profile')) {
+      clearApiCache('GET_/auth/profile');
+    }
+  }
+
+  // Cache lookup & deduplication for GET requests
+  const userKey = currentUser?._id || currentUser?.uid || 'anon';
+  const cacheKey = `${method}_${endpoint}_${userKey}`;
+
+  if (method === 'GET') {
+    const cached = getCachedData(cacheKey);
+    const now = Date.now();
+
+    // 1. Strictly fresh cache: return in 0ms without network call
+    if (cached && (now - cached.timestamp < CACHE_FRESH_MS)) {
+      return cached.data;
+    }
+
+    // 2. In-flight request deduplication: if exact query is already loading, reuse it
+    if (inFlightRequests.has(cacheKey)) {
+      if (cached && (now - cached.timestamp < SWR_WINDOW_MS)) {
+        return cached.data;
+      }
+      return inFlightRequests.get(cacheKey);
+    }
+
+    // 3. Stale-While-Revalidate: return stale data instantly, refresh in background
+    if (cached && (now - cached.timestamp < SWR_WINDOW_MS)) {
+      const bgPromise = executeApiCall(pathname, queryString, params, method, rawBody, currentUser)
+        .then((fresh) => {
+          setCachedData(cacheKey, fresh);
+          return fresh;
+        })
+        .catch((err) => {
+          console.warn('[SWR Background Refresh Error]', err);
+        })
+        .finally(() => {
+          inFlightRequests.delete(cacheKey);
+        });
+
+      inFlightRequests.set(cacheKey, bgPromise);
+      return cached.data;
+    }
+
+    // 4. Cold fetch
+    const requestPromise = executeApiCall(pathname, queryString, params, method, rawBody, currentUser)
+      .then((data) => {
+        setCachedData(cacheKey, data);
+        return data;
+      })
+      .finally(() => {
+        inFlightRequests.delete(cacheKey);
+      });
+
+    inFlightRequests.set(cacheKey, requestPromise);
+    return requestPromise;
+  }
+
+  // Non-GET requests (mutations) execute directly
+  return executeApiCall(pathname, queryString, params, method, rawBody, currentUser);
 };

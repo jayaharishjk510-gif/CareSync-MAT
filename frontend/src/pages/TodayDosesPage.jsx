@@ -203,10 +203,22 @@ export const TodayDosesPage = () => {
                     <h4 className="font-extrabold text-xs sm:text-sm text-[#172554] truncate">
                       {med.name || 'Medicine'} {med.dosageAmount ? `${med.dosageAmount}${med.dosageUnit || 'mg'}` : ''}
                     </h4>
-                    <p className="text-[10px] sm:text-[11px] text-slate-400 truncate">
-                      {med.form ? `${med.form} • ` : ''}
-                      {med.instructions || 'Daily dose'}
-                    </p>
+                    <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                      {med.foodTiming === 'before_food' && (
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-extrabold border border-emerald-200">
+                          🥗 BEFORE FOOD
+                        </span>
+                      )}
+                      {med.foodTiming === 'after_food' && (
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 text-[10px] font-extrabold border border-amber-200">
+                          🍲 AFTER FOOD
+                        </span>
+                      )}
+                      <p className="text-[10px] sm:text-[11px] text-slate-400 truncate">
+                        {med.form ? `${med.form} • ` : ''}
+                        {med.instructions || 'Daily dose'}
+                      </p>
+                    </div>
                   </div>
                 </div>
 

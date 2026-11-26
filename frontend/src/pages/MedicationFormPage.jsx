@@ -5,6 +5,13 @@ import { apiClient } from '../api/client';
 import { useNotification } from '../context/NotificationContext';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 
+export const ROUTINE_SLOTS = [
+  { id: 'morning', label: 'Morning', defaultTime: '08:00', icon: '🌅', desc: '08:00 AM' },
+  { id: 'afternoon', label: 'Afternoon', defaultTime: '13:00', icon: '☀️', desc: '01:00 PM' },
+  { id: 'evening', label: 'Evening', defaultTime: '18:00', icon: '🌇', desc: '06:00 PM' },
+  { id: 'night', label: 'Night', defaultTime: '21:00', icon: '🌙', desc: '09:00 PM' },
+];
+
 export const MedicationFormPage = () => {
   const { id } = useParams();
   const isEditMode = Boolean(id);
@@ -15,12 +22,16 @@ export const MedicationFormPage = () => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
+  const [timingMode, setTimingMode] = useState('slots'); // 'slots' | 'exact'
+  const [selectedSlots, setSelectedSlots] = useState(['morning']);
+
   const [formData, setFormData] = useState({
     name: '',
     dosageAmount: 500,
     dosageUnit: 'mg',
     form: 'tablet',
     instructions: '',
+    foodTiming: 'before_food', // 'before_food' | 'after_food' | 'anytime'
     startDate: new Date().toISOString().split('T')[0],
     endDate: '',
     prescribingDoctor: '',
@@ -47,19 +58,35 @@ export const MedicationFormPage = () => {
           const m = res.data;
           const existingSched = schedRes.data?.[0];
 
+          const medFoodTiming = m.foodTiming || (m.instructions?.toLowerCase().includes('before food') ? 'before_food' : m.instructions?.toLowerCase().includes('after food') ? 'after_food' : 'before_food');
+          const schedTimes = existingSched?.timesOfDay || ['08:00'];
+          const matched = ROUTINE_SLOTS.filter((s) => schedTimes.includes(s.defaultTime)).map((s) => s.id);
+
+          if (existingSched?.timingMode === 'exact') {
+            setTimingMode('exact');
+            setSelectedSlots(matched.length ? matched : ['morning']);
+          } else if (existingSched?.timingMode === 'slots' || (matched.length > 0 && matched.length === schedTimes.length)) {
+            setTimingMode('slots');
+            setSelectedSlots(existingSched?.timingSlots?.length ? existingSched.timingSlots : matched);
+          } else {
+            setTimingMode('exact');
+            setSelectedSlots(matched.length ? matched : ['morning']);
+          }
+
           setFormData({
             name: m.name,
             dosageAmount: m.dosageAmount,
             dosageUnit: m.dosageUnit,
             form: m.form,
             instructions: m.instructions || '',
+            foodTiming: medFoodTiming,
             startDate: m.startDate ? m.startDate.split('T')[0] : '',
             endDate: m.endDate ? m.endDate.split('T')[0] : '',
             prescribingDoctor: m.prescribingDoctor || '',
             currentQuantity: m.stock?.currentQuantity ?? 30,
             quantityPerDose: m.stock?.quantityPerDose ?? 1,
             lowStockThreshold: m.stock?.lowStockThreshold ?? 5,
-            timesOfDay: existingSched?.timesOfDay || ['08:00'],
+            timesOfDay: schedTimes,
             newTimeInput: '12:00',
             daysOfWeek: existingSched?.daysOfWeek || [0, 1, 2, 3, 4, 5, 6],
             gracePeriodMinutes: existingSched?.gracePeriodMinutes || 60,
@@ -87,6 +114,33 @@ export const MedicationFormPage = () => {
           ? Number(value)
           : value,
     }));
+  };
+
+  const handleTimingModeSwitch = (newMode) => {
+    setTimingMode(newMode);
+    if (newMode === 'slots') {
+      const matched = ROUTINE_SLOTS.filter((s) => formData.timesOfDay.includes(s.defaultTime)).map((s) => s.id);
+      const active = matched.length > 0 ? matched : ['morning'];
+      setSelectedSlots(active);
+      const times = active.map((slotId) => ROUTINE_SLOTS.find((s) => s.id === slotId)?.defaultTime).sort();
+      setFormData((prev) => ({ ...prev, timesOfDay: times }));
+    }
+  };
+
+  const toggleRoutineSlot = (slotId, defaultTime) => {
+    let nextSlots;
+    if (selectedSlots.includes(slotId)) {
+      if (selectedSlots.length <= 1) {
+        showToast('Please keep at least one routine slot selected.', 'error');
+        return;
+      }
+      nextSlots = selectedSlots.filter((s) => s !== slotId);
+    } else {
+      nextSlots = [...selectedSlots, slotId];
+    }
+    setSelectedSlots(nextSlots);
+    const times = nextSlots.map((id) => ROUTINE_SLOTS.find((s) => s.id === id)?.defaultTime).sort();
+    setFormData((prev) => ({ ...prev, timesOfDay: times }));
   };
 
   const handlePresetSchedule = (preset) => {
@@ -146,6 +200,7 @@ export const MedicationFormPage = () => {
         dosageUnit: formData.dosageUnit,
         form: formData.form,
         instructions: formData.instructions,
+        foodTiming: formData.foodTiming,
         startDate: formData.startDate,
         endDate: formData.endDate || null,
         prescribingDoctor: formData.prescribingDoctor,
@@ -155,6 +210,8 @@ export const MedicationFormPage = () => {
           lowStockThreshold: formData.lowStockThreshold,
         },
         schedule: {
+          timingMode,
+          timingSlots: timingMode === 'slots' ? selectedSlots : [],
           timesOfDay: formData.timesOfDay,
           daysOfWeek: formData.daysOfWeek,
           gracePeriodMinutes: formData.gracePeriodMinutes,
@@ -324,9 +381,84 @@ export const MedicationFormPage = () => {
                 name="instructions"
                 value={formData.instructions}
                 onChange={handleChange}
-                placeholder="e.g. Take with morning food, avoid grapefruit"
+                placeholder="e.g. Take with warm water, avoid grapefruit"
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 text-slate-800"
               />
+            </div>
+
+            {/* Food Requirement: BEFORE FOOD vs AFTER FOOD */}
+            <div className="sm:col-span-2 pt-2 border-t border-slate-100">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                Food Requirement (Meal Timing) *
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setFormData((prev) => ({
+                    ...prev,
+                    foodTiming: prev.foodTiming === 'before_food' ? 'anytime' : 'before_food'
+                  }))}
+                  className={`p-3.5 rounded-2xl border-2 flex items-center justify-between transition-all ${
+                    formData.foodTiming === 'before_food'
+                      ? 'bg-emerald-600 border-emerald-600 text-white shadow-md shadow-emerald-600/20'
+                      : 'bg-emerald-50/70 border-emerald-200/90 text-emerald-900 hover:bg-emerald-100/70'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="text-2xl">🥗</span>
+                    <div className="text-left">
+                      <p className="font-extrabold text-sm tracking-wide">BEFORE FOOD</p>
+                      <p className={`text-[11px] ${formData.foodTiming === 'before_food' ? 'text-emerald-100' : 'text-emerald-700'}`}>
+                        Take 20-30 mins prior to eating
+                      </p>
+                    </div>
+                  </div>
+                  <div
+                    className={`w-6 h-6 rounded-full flex items-center justify-center ${
+                      formData.foodTiming === 'before_food'
+                        ? 'bg-white text-emerald-600'
+                        : 'border-2 border-emerald-400 bg-white/50'
+                    }`}
+                  >
+                    {formData.foodTiming === 'before_food' && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setFormData((prev) => ({
+                    ...prev,
+                    foodTiming: prev.foodTiming === 'after_food' ? 'anytime' : 'after_food'
+                  }))}
+                  className={`p-3.5 rounded-2xl border-2 flex items-center justify-between transition-all ${
+                    formData.foodTiming === 'after_food'
+                      ? 'bg-amber-600 border-amber-600 text-white shadow-md shadow-amber-600/20'
+                      : 'bg-amber-50/70 border-amber-200/90 text-amber-900 hover:bg-amber-100/70'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="text-2xl">🍲</span>
+                    <div className="text-left">
+                      <p className="font-extrabold text-sm tracking-wide">AFTER FOOD</p>
+                      <p className={`text-[11px] ${formData.foodTiming === 'after_food' ? 'text-amber-100' : 'text-amber-700'}`}>
+                        Take immediately after or with meals
+                      </p>
+                    </div>
+                  </div>
+                  <div
+                    className={`w-6 h-6 rounded-full flex items-center justify-center ${
+                      formData.foodTiming === 'after_food'
+                        ? 'bg-white text-amber-600'
+                        : 'border-2 border-amber-400 bg-white/50'
+                    }`}
+                  >
+                    {formData.foodTiming === 'after_food' && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                  </div>
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-400 mt-2">
+                Color-coded indicator: <span className="font-semibold text-emerald-700">Green = Before Food</span> • <span className="font-semibold text-amber-700">Orange = After Food</span>. Tap again to clear if not applicable.
+              </p>
             </div>
 
             <div>
@@ -427,95 +559,177 @@ export const MedicationFormPage = () => {
             </span>
           </div>
 
-          {/* Quick Frequency Presets */}
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
-              Frequency Presets
-            </label>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => handlePresetSchedule('once')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border ${
-                  formData.timesOfDay.length === 1 && formData.timesOfDay[0] === '08:00'
-                    ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                Once Daily (08:00 AM)
-              </button>
-              <button
-                type="button"
-                onClick={() => handlePresetSchedule('twice')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border ${
-                  formData.timesOfDay.length === 2 &&
-                  formData.timesOfDay.includes('08:00') &&
-                  formData.timesOfDay.includes('20:00')
-                    ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                Twice Daily (08:00 AM, 08:00 PM)
-              </button>
-              <button
-                type="button"
-                onClick={() => handlePresetSchedule('thrice')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border ${
-                  formData.timesOfDay.length === 3 &&
-                  formData.timesOfDay.includes('08:00') &&
-                  formData.timesOfDay.includes('14:00') &&
-                  formData.timesOfDay.includes('20:00')
-                    ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                3 Times Daily (08:00, 14:00, 20:00)
-              </button>
-            </div>
-          </div>
-
-          {/* Active Dose Times */}
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
-              Dose Times ({formData.timesOfDay.length})
-            </label>
-            <div className="flex flex-wrap items-center gap-2 mb-3">
-              {formData.timesOfDay.map((t) => (
-                <span
-                  key={t}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 text-brand-700 border border-blue-200 text-xs font-bold"
-                >
-                  <Clock className="w-3.5 h-3.5 text-brand-500" />
-                  {t}
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveTime(t)}
-                    className="p-0.5 hover:text-rose-600 rounded"
-                    title="Remove time"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </span>
-              ))}
+          {/* Timing Option Selector: Morning/Afternoon/Evening/Night vs Time Based */}
+          <div className="space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                Timing Option *
+              </label>
+              <span className="text-xs text-slate-400">Choose routine slots or exact clock times</span>
             </div>
 
-            {/* Add custom time */}
-            <div className="flex items-center gap-2 max-w-xs">
-              <input
-                type="time"
-                value={formData.newTimeInput}
-                onChange={(e) => setFormData((prev) => ({ ...prev, newTimeInput: e.target.value }))}
-                className="px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 text-slate-800"
-              />
+            {/* 2 Tabs */}
+            <div className="grid grid-cols-2 p-1.5 bg-slate-100 rounded-2xl max-w-md border border-slate-200/80">
               <button
                 type="button"
-                onClick={handleAddTime}
-                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition-colors flex items-center gap-1"
+                onClick={() => handleTimingModeSwitch('slots')}
+                className={`py-2 px-3 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 ${
+                  timingMode === 'slots'
+                    ? 'bg-white text-blue-600 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
               >
-                <Plus className="w-3.5 h-3.5" />
-                Add Time
+                <span>🌅</span>
+                <span className="truncate">Morning / Afternoon / Evening / Night</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleTimingModeSwitch('exact')}
+                className={`py-2 px-3 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 ${
+                  timingMode === 'exact'
+                    ? 'bg-white text-blue-600 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <span>⏰</span>
+                <span className="truncate">Time Based</span>
               </button>
             </div>
+
+            {/* Option A: Routine Slots */}
+            {timingMode === 'slots' ? (
+              <div className="space-y-3 pt-1">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {ROUTINE_SLOTS.map((slot) => {
+                    const isSelected = selectedSlots.includes(slot.id);
+                    return (
+                      <button
+                        key={slot.id}
+                        type="button"
+                        onClick={() => toggleRoutineSlot(slot.id, slot.defaultTime)}
+                        className={`p-3.5 rounded-2xl border-2 text-left transition-all flex flex-col justify-between ${
+                          isSelected
+                            ? 'border-blue-600 bg-blue-50/80 text-blue-950 shadow-xs'
+                            : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-2xl">{slot.icon}</span>
+                          <div
+                            className={`w-5 h-5 rounded-full flex items-center justify-center text-xs ${
+                              isSelected ? 'bg-blue-600 text-white' : 'border border-slate-300 bg-white'
+                            }`}
+                          >
+                            {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                          </div>
+                        </div>
+                        <div>
+                          <p className="font-extrabold text-xs sm:text-sm">{slot.label}</p>
+                          <p className="text-[11px] text-slate-500 mt-0.5">{slot.desc}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Select one or more periods to automatically schedule daily doses (Morning = 08:00, Afternoon = 13:00, Evening = 18:00, Night = 21:00).
+                </p>
+              </div>
+            ) : (
+              /* Option B: Exact Time Based */
+              <div className="space-y-4 pt-1">
+                {/* Quick Frequency Presets */}
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                    Frequency Presets
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handlePresetSchedule('once')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border ${
+                        formData.timesOfDay.length === 1 && formData.timesOfDay[0] === '08:00'
+                          ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      Once Daily (08:00 AM)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handlePresetSchedule('twice')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border ${
+                        formData.timesOfDay.length === 2 &&
+                        formData.timesOfDay.includes('08:00') &&
+                        formData.timesOfDay.includes('20:00')
+                          ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      Twice Daily (08:00 AM, 08:00 PM)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handlePresetSchedule('thrice')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border ${
+                        formData.timesOfDay.length === 3 &&
+                        formData.timesOfDay.includes('08:00') &&
+                        formData.timesOfDay.includes('14:00') &&
+                        formData.timesOfDay.includes('20:00')
+                          ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      3 Times Daily (08:00, 14:00, 20:00)
+                    </button>
+                  </div>
+                </div>
+
+                {/* Active Dose Times */}
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                    Dose Times ({formData.timesOfDay.length})
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2 mb-3">
+                    {formData.timesOfDay.map((t) => (
+                      <span
+                        key={t}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 text-brand-700 border border-blue-200 text-xs font-bold"
+                      >
+                        <Clock className="w-3.5 h-3.5 text-brand-500" />
+                        {t}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveTime(t)}
+                          className="p-0.5 hover:text-rose-600 rounded"
+                          title="Remove time"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+
+                  {/* Add custom time */}
+                  <div className="flex items-center gap-2 max-w-xs">
+                    <input
+                      type="time"
+                      value={formData.newTimeInput}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, newTimeInput: e.target.value }))}
+                      className="px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 text-slate-800"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddTime}
+                      className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition-colors flex items-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Add Time
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Days of Week */}
