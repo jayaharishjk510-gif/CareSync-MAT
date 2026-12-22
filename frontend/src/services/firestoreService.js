@@ -383,6 +383,8 @@ export const generateDosesForPatient = async (patientId, force = false) => {
 
     for (const sched of schedules) {
       if (!sched.daysOfWeek.includes(dayOfWeek)) continue;
+      if (sched.startDate && dateStr < sched.startDate) continue;
+      if (sched.endDate && dateStr > sched.endDate) continue;
 
       for (const timeStr of sched.timesOfDay) {
         const [hh, mm] = timeStr.split(':').map(Number);
@@ -458,18 +460,49 @@ export const getTodayDoses = async (patientId) => {
   });
 
   const todayStr = formatDateStr(new Date());
+  const nowMs = Date.now();
   const doses = [];
 
   snap.forEach((d) => {
     const data = d.data();
     const scheduledDateStr = formatDateStr(new Date(data.scheduledTime));
     if (scheduledDateStr === todayStr) {
+      const med = medsMap[data.medicationId];
+      const sched = schedsMap[data.scheduleId];
+      const schedTimeHHMM = new Date(data.scheduledTime).toTimeString().slice(0, 5);
+      const isScheduleValid =
+        med &&
+        med.isActive !== false &&
+        sched &&
+        sched.isActive !== false &&
+        (!Array.isArray(sched.timesOfDay) || sched.timesOfDay.includes(schedTimeHHMM));
+
+      // Keep already taken historical doses, otherwise only active matching schedule times
+      if (data.status !== 'taken' && !isScheduleValid) {
+        return;
+      }
+
+      // Compute real-time effective status so UI & reminder checks are never stale due to 5-min cache
+      let effectiveStatus = data.status;
+      if (effectiveStatus !== 'taken') {
+        const dueMs = new Date(data.scheduledTime).getTime();
+        const graceMs = Number(sched?.gracePeriodMinutes || 60) * 60 * 1000;
+        if (nowMs > dueMs + graceMs) {
+          effectiveStatus = 'missed';
+        } else if (nowMs >= dueMs) {
+          effectiveStatus = 'pending';
+        } else {
+          effectiveStatus = 'upcoming';
+        }
+      }
+
       doses.push({
         _id: d.id,
         id: d.id,
         ...data,
-        medicationId: medsMap[data.medicationId] || { _id: data.medicationId, name: 'Medication' },
-        scheduleId: schedsMap[data.scheduleId] || null
+        status: effectiveStatus,
+        medicationId: med || { _id: data.medicationId, name: 'Medication' },
+        scheduleId: sched || null
       });
     }
   });
@@ -1078,11 +1111,20 @@ export const unlinkCaregiver = async (relationshipId) => {
 };
 
 // ==========================================
-// 6. NOTIFICATIONS
+// 6. NOTIFICATIONS & SCHEDULED REMINDER SYNC
 // ==========================================
 
-export const sendNotification = async ({ recipientId, patientId, type, channel = 'in_app', message }) => {
-  const ref = doc(collection(db, 'notificationLogs'));
+export const sendNotification = async ({ recipientId, patientId, type, channel = 'in_app', message, customId = null }) => {
+  const ref = customId ? doc(db, 'notificationLogs', customId) : doc(collection(db, 'notificationLogs'));
+  if (customId) {
+    try {
+      const existing = await getDoc(ref);
+      if (existing.exists()) {
+        return { _id: existing.id, id: existing.id, ...existing.data(), alreadySent: true };
+      }
+    } catch (_) {}
+  }
+
   const notif = {
     _id: ref.id,
     id: ref.id,
@@ -1097,6 +1139,96 @@ export const sendNotification = async ({ recipientId, patientId, type, channel =
   };
   await setDoc(ref, notif);
   return notif;
+};
+
+/**
+ * Evaluates today's active scheduled doses for a patient in real time:
+ * - Forces fresh dose generation if stale or empty
+ * - Transitions upcoming -> pending -> missed in Firestore
+ * - Returns currently due doses ready for reminder alerts & upcoming doses for timer arming
+ * - Escalates missed doses (past gracePeriodMinutes) to linked caregivers once per dose
+ */
+export const syncScheduledDoseReminders = async (patientId, patientName = 'Patient') => {
+  if (!patientId) return { dueReminders: [], upcomingDoses: [], missedEscalated: 0 };
+
+  await generateDosesForPatient(patientId, true);
+  const { doses } = await getTodayDoses(patientId);
+
+  const nowMs = Date.now();
+  const dueReminders = [];
+  const upcomingDoses = [];
+  const missedToEscalate = [];
+  const statusUpdates = [];
+
+  for (const dose of doses) {
+    if (dose.status === 'taken') continue;
+
+    const dueMs = new Date(dose.scheduledTime).getTime();
+    const graceMin = Number(dose.scheduleId?.gracePeriodMinutes || 60);
+    const graceMs = graceMin * 60 * 1000;
+
+    if (nowMs < dueMs) {
+      upcomingDoses.push(dose);
+    } else if (nowMs <= dueMs + graceMs) {
+      dueReminders.push(dose);
+      statusUpdates.push(
+        updateDoc(doc(db, 'doseLogs', dose._id), { status: 'pending' }).catch(() => {})
+      );
+    } else {
+      statusUpdates.push(
+        updateDoc(doc(db, 'doseLogs', dose._id), { status: 'missed' }).catch(() => {})
+      );
+      if (!dose.caregiverNotified && (nowMs - (dueMs + graceMs) <= 18 * 60 * 60 * 1000)) {
+        missedToEscalate.push(dose);
+      }
+    }
+  }
+
+  if (statusUpdates.length > 0) {
+    await Promise.all(statusUpdates);
+  }
+
+  let missedEscalated = 0;
+  if (missedToEscalate.length > 0) {
+    const caregivers = await getLinkedCaregivers(patientId).catch(() => []);
+    for (const dose of missedToEscalate) {
+      const med = dose.medicationId || {};
+      const timeFormatted = new Date(dose.scheduledTime).toLocaleTimeString([], {
+        hour: 'numeric',
+        minute: '2-digit'
+      });
+
+      // Notify patient about missed dose
+      await sendNotification({
+        recipientId: patientId,
+        patientId,
+        type: 'missed_dose',
+        channel: 'in_app',
+        customId: `notif_missed_${dose._id}_${patientId}`,
+        message: `Missed Dose: ${med.name || 'Medication'} scheduled for ${timeFormatted} was missed.`
+      }).catch(() => {});
+
+      // Notify caregivers who have consent & missed dose alert permission
+      for (const cg of caregivers) {
+        const cgId = cg.caregiverId?._id || cg.caregiverId?.uid;
+        if (cgId && cg.patientConsentGranted !== false && cg.permissions?.receiveMissedDoseAlerts) {
+          await sendNotification({
+            recipientId: cgId,
+            patientId,
+            type: 'missed_dose',
+            channel: 'in_app',
+            customId: `notif_missed_${dose._id}_${cgId}`,
+            message: `Missed Dose Alert: ${patientName} missed ${med.name || 'Medication'} scheduled at ${timeFormatted}.`
+          }).catch(() => {});
+        }
+      }
+
+      await updateDoc(doc(db, 'doseLogs', dose._id), { caregiverNotified: true }).catch(() => {});
+      missedEscalated++;
+    }
+  }
+
+  return { dueReminders, upcomingDoses, missedEscalated };
 };
 
 export const getNotifications = async (userId) => {

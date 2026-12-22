@@ -89,4 +89,58 @@ test.describe('PWA Test Notifications', () => {
       timeout: 10000
     });
   });
+
+  test('should schedule a medication and dispatch dose notification when scheduled time arrives', async ({ page }) => {
+    const uniqueMedName = `AlarmMed_${Date.now()}`;
+    await page.addInitScript(() => {
+      window.__firedNotifications = [];
+      window.Notification = class TrackedNotification {
+        constructor(title, options) {
+          this.title = title;
+          this.options = options;
+          window.__firedNotifications.push({ title, body: options?.body, tag: options?.tag });
+        }
+        static get permission() {
+          return 'granted';
+        }
+        static requestPermission() {
+          return Promise.resolve('granted');
+        }
+      };
+    });
+
+    // Visit Today Doses and confirm notification status UI loads cleanly
+    await page.goto('/today');
+    await expect(page.locator('h1')).toContainText('Reminders & Adherence', { timeout: 15000 });
+
+    // Create a medication scheduled for the current HH:mm so it triggers immediately
+    const now = new Date();
+    const currentHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+    await page.goto('/medications/new');
+    await expect(page.locator('h1')).toContainText('Add New Medication', { timeout: 15000 });
+    await page.fill('input[name="name"]', uniqueMedName);
+    await page.getByRole('button', { name: /Time Based/i }).click();
+
+    const timeInput = page.locator('input[type="time"]');
+    await timeInput.fill(currentHHMM);
+    await page.getByRole('button', { name: /Add Time/i }).click();
+    await page.getByRole('button', { name: /Save Medication/i }).click();
+
+    // Should navigate to /medications and trigger the scheduled dose alert
+    await expect(page).toHaveURL(/\/medications/, { timeout: 15000 });
+
+    // Wait specifically for this medication's scheduled notification to dispatch
+    await expect
+      .poll(
+        async () => {
+          return await page.evaluate(
+            (name) => (window.__firedNotifications || []).some((n) => n.body && n.body.includes(name)),
+            uniqueMedName
+          );
+        },
+        { timeout: 20000 }
+      )
+      .toBe(true);
+  });
 });

@@ -1,0 +1,527 @@
+﻿{
+    "totalDurationMs":  60000,
+    "cues":  [
+                 {
+                     "id":  "hook",
+                     "startMs":  700,
+                     "durationMs":  4704,
+                     "endMs":  5404,
+                     "wavFile":  "hook.wav",
+                     "text":  "One missed pill seems harmless. Until tomorrow."
+                 },
+                 {
+                     "id":  "act1_a",
+                     "startMs":  7200,
+                     "durationMs":  6824,
+                     "endMs":  14024,
+                     "wavFile":  "act1_a.wav",
+                     "text":  "Complex schedules confuse patients. Before food? Or after?"
+                 },
+                 {
+                     "id":  "act1_b",
+                     "startMs":  14900,
+                     "durationMs":  4164,
+                     "endMs":  19064,
+                     "wavFile":  "act1_b.wav",
+                     "text":  "And family caregivers are left guessing from miles away."
+                 },
+                 {
+                     "id":  "act2",
+                     "startMs":  20400,
+                     "durationMs":  6404,
+                     "endMs":  26804,
+                     "wavFile":  "act2.wav",
+                     "text":  "Meet CareSync. Clarity for patients, telemetry for families."
+                 },
+                 {
+                     "id":  "act3_a",
+                     "startMs":  27600,
+                     "durationMs":  4804,
+                     "endMs":  32404,
+                     "wavFile":  "act3_a.wav",
+                     "text":  "Color-coded Before and After Food schedules guide every dose."
+                 },
+                 {
+                     "id":  "act3_b",
+                     "startMs":  34400,
+                     "durationMs":  6394,
+                     "endMs":  40794,
+                     "wavFile":  "act3_b.wav",
+                     "text":  "Smart alarms chime on time. One tap logs the pill and updates stock."
+                 },
+                 {
+                     "id":  "act4",
+                     "startMs":  42600,
+                     "durationMs":  5449,
+                     "endMs":  48049,
+                     "wavFile":  "act4.wav",
+                     "text":  "Scan one QR code to link caregiver and patient with zero duplicates."
+                 },
+                 {
+                     "id":  "act5",
+                     "startMs":  50800,
+                     "durationMs":  6209,
+                     "endMs":  57009,
+                     "wavFile":  "act5.wav",
+                     "text":  "Real-time peace of mind, right on schedule. Try CareSync today."
+                 }
+             ],
+    "words":  [
+                  {
+                      "cueId":  "hook",
+                      "word":  "One",
+                      "startMs":  851,
+                      "endMs":  1195
+                  },
+                  {
+                      "cueId":  "hook",
+                      "word":  "missed",
+                      "startMs":  1195,
+                      "endMs":  1540
+                  },
+                  {
+                      "cueId":  "hook",
+                      "word":  "pill",
+                      "startMs":  1540,
+                      "endMs":  1891
+                  },
+                  {
+                      "cueId":  "hook",
+                      "word":  "seems",
+                      "startMs":  1891,
+                      "endMs":  2456
+                  },
+                  {
+                      "cueId":  "hook",
+                      "word":  "harmless",
+                      "startMs":  2456,
+                      "endMs":  4688
+                  },
+                  {
+                      "cueId":  "hook",
+                      "word":  "Until",
+                      "startMs":  4688,
+                      "endMs":  5205
+                  },
+                  {
+                      "cueId":  "hook",
+                      "word":  "tomorrow",
+                      "startMs":  5205,
+                      "endMs":  5404
+                  },
+                  {
+                      "cueId":  "act1_a",
+                      "word":  "Complex",
+                      "startMs":  7351,
+                      "endMs":  8102
+                  },
+                  {
+                      "cueId":  "act1_a",
+                      "word":  "schedules",
+                      "startMs":  8102,
+                      "endMs":  9032
+                  },
+                  {
+                      "cueId":  "act1_a",
+                      "word":  "confuse",
+                      "startMs":  9032,
+                      "endMs":  9783
+                  },
+                  {
+                      "cueId":  "act1_a",
+                      "word":  "patients",
+                      "startMs":  9783,
+                      "endMs":  12091
+                  },
+                  {
+                      "cueId":  "act1_a",
+                      "word":  "Before",
+                      "startMs":  12091,
+                      "endMs":  12656
+                  },
+                  {
+                      "cueId":  "act1_a",
+                      "word":  "food",
+                      "startMs":  12656,
+                      "endMs":  14585
+                  },
+                  {
+                      "cueId":  "act1_a",
+                      "word":  "Or",
+                      "startMs":  14585,
+                      "endMs":  14840
+                  },
+                  {
+                      "cueId":  "act1_a",
+                      "word":  "after",
+                      "startMs":  14840,
+                      "endMs":  14024
+                  },
+                  {
+                      "cueId":  "act1_b",
+                      "word":  "And",
+                      "startMs":  15051,
+                      "endMs":  15306
+                  },
+                  {
+                      "cueId":  "act1_b",
+                      "word":  "family",
+                      "startMs":  15306,
+                      "endMs":  15940
+                  },
+                  {
+                      "cueId":  "act1_b",
+                      "word":  "caregivers",
+                      "startMs":  15940,
+                      "endMs":  16842
+                  },
+                  {
+                      "cueId":  "act1_b",
+                      "word":  "are",
+                      "startMs":  16842,
+                      "endMs":  17063
+                  },
+                  {
+                      "cueId":  "act1_b",
+                      "word":  "left",
+                      "startMs":  17063,
+                      "endMs":  17448
+                  },
+                  {
+                      "cueId":  "act1_b",
+                      "word":  "guessing",
+                      "startMs":  17448,
+                      "endMs":  18048
+                  },
+                  {
+                      "cueId":  "act1_b",
+                      "word":  "from",
+                      "startMs":  18048,
+                      "endMs":  18372
+                  },
+                  {
+                      "cueId":  "act1_b",
+                      "word":  "miles",
+                      "startMs":  18372,
+                      "endMs":  18923
+                  },
+                  {
+                      "cueId":  "act1_b",
+                      "word":  "away",
+                      "startMs":  18923,
+                      "endMs":  19064
+                  },
+                  {
+                      "cueId":  "act2",
+                      "word":  "Meet",
+                      "startMs":  20551,
+                      "endMs":  20923
+                  },
+                  {
+                      "cueId":  "act2",
+                      "word":  "CareSync",
+                      "startMs":  20923,
+                      "endMs":  23314
+                  },
+                  {
+                      "cueId":  "act2",
+                      "word":  "Clarity",
+                      "startMs":  23314,
+                      "endMs":  24051
+                  },
+                  {
+                      "cueId":  "act2",
+                      "word":  "for",
+                      "startMs":  24051,
+                      "endMs":  24340
+                  },
+                  {
+                      "cueId":  "act2",
+                      "word":  "patients",
+                      "startMs":  24340,
+                      "endMs":  25904
+                  },
+                  {
+                      "cueId":  "act2",
+                      "word":  "telemetry",
+                      "startMs":  25904,
+                      "endMs":  26820
+                  },
+                  {
+                      "cueId":  "act2",
+                      "word":  "for",
+                      "startMs":  26820,
+                      "endMs":  27089
+                  },
+                  {
+                      "cueId":  "act2",
+                      "word":  "families",
+                      "startMs":  27089,
+                      "endMs":  26804
+                  },
+                  {
+                      "cueId":  "act3_a",
+                      "word":  "Color-coded",
+                      "startMs":  27751,
+                      "endMs":  28777
+                  },
+                  {
+                      "cueId":  "act3_a",
+                      "word":  "Before",
+                      "startMs":  28777,
+                      "endMs":  29322
+                  },
+                  {
+                      "cueId":  "act3_a",
+                      "word":  "and",
+                      "startMs":  29322,
+                      "endMs":  29577
+                  },
+                  {
+                      "cueId":  "act3_a",
+                      "word":  "After",
+                      "startMs":  29577,
+                      "endMs":  30114
+                  },
+                  {
+                      "cueId":  "act3_a",
+                      "word":  "Food",
+                      "startMs":  30114,
+                      "endMs":  30500
+                  },
+                  {
+                      "cueId":  "act3_a",
+                      "word":  "schedules",
+                      "startMs":  30500,
+                      "endMs":  31437
+                  },
+                  {
+                      "cueId":  "act3_a",
+                      "word":  "guide",
+                      "startMs":  31437,
+                      "endMs":  31919
+                  },
+                  {
+                      "cueId":  "act3_a",
+                      "word":  "every",
+                      "startMs":  31919,
+                      "endMs":  32394
+                  },
+                  {
+                      "cueId":  "act3_a",
+                      "word":  "dose",
+                      "startMs":  32394,
+                      "endMs":  32404
+                  },
+                  {
+                      "cueId":  "act3_b",
+                      "word":  "Smart",
+                      "startMs":  34551,
+                      "endMs":  35178
+                  },
+                  {
+                      "cueId":  "act3_b",
+                      "word":  "alarms",
+                      "startMs":  35178,
+                      "endMs":  35825
+                  },
+                  {
+                      "cueId":  "act3_b",
+                      "word":  "chime",
+                      "startMs":  35825,
+                      "endMs":  36328
+                  },
+                  {
+                      "cueId":  "act3_b",
+                      "word":  "on",
+                      "startMs":  36328,
+                      "endMs":  36583
+                  },
+                  {
+                      "cueId":  "act3_b",
+                      "word":  "time",
+                      "startMs":  36583,
+                      "endMs":  38540
+                  },
+                  {
+                      "cueId":  "act3_b",
+                      "word":  "One",
+                      "startMs":  38540,
+                      "endMs":  38898
+                  },
+                  {
+                      "cueId":  "act3_b",
+                      "word":  "tap",
+                      "startMs":  38898,
+                      "endMs":  39332
+                  },
+                  {
+                      "cueId":  "act3_b",
+                      "word":  "logs",
+                      "startMs":  39332,
+                      "endMs":  39870
+                  },
+                  {
+                      "cueId":  "act3_b",
+                      "word":  "the",
+                      "startMs":  39870,
+                      "endMs":  40014
+                  },
+                  {
+                      "cueId":  "act3_b",
+                      "word":  "pill",
+                      "startMs":  40014,
+                      "endMs":  40421
+                  },
+                  {
+                      "cueId":  "act3_b",
+                      "word":  "and",
+                      "startMs":  40421,
+                      "endMs":  40676
+                  },
+                  {
+                      "cueId":  "act3_b",
+                      "word":  "updates",
+                      "startMs":  40676,
+                      "endMs":  41330
+                  },
+                  {
+                      "cueId":  "act3_b",
+                      "word":  "stock",
+                      "startMs":  41330,
+                      "endMs":  40794
+                  },
+                  {
+                      "cueId":  "act4",
+                      "word":  "Scan",
+                      "startMs":  42751,
+                      "endMs":  43274
+                  },
+                  {
+                      "cueId":  "act4",
+                      "word":  "one",
+                      "startMs":  43274,
+                      "endMs":  43612
+                  },
+                  {
+                      "cueId":  "act4",
+                      "word":  "QR",
+                      "startMs":  43612,
+                      "endMs":  44191
+                  },
+                  {
+                      "cueId":  "act4",
+                      "word":  "code",
+                      "startMs":  44191,
+                      "endMs":  44646
+                  },
+                  {
+                      "cueId":  "act4",
+                      "word":  "to",
+                      "startMs":  44646,
+                      "endMs":  44825
+                  },
+                  {
+                      "cueId":  "act4",
+                      "word":  "link",
+                      "startMs":  44825,
+                      "endMs":  45197
+                  },
+                  {
+                      "cueId":  "act4",
+                      "word":  "caregiver",
+                      "startMs":  45197,
+                      "endMs":  46010
+                  },
+                  {
+                      "cueId":  "act4",
+                      "word":  "and",
+                      "startMs":  46010,
+                      "endMs":  46278
+                  },
+                  {
+                      "cueId":  "act4",
+                      "word":  "patient",
+                      "startMs":  46278,
+                      "endMs":  46960
+                  },
+                  {
+                      "cueId":  "act4",
+                      "word":  "with",
+                      "startMs":  46960,
+                      "endMs":  47277
+                  },
+                  {
+                      "cueId":  "act4",
+                      "word":  "zero",
+                      "startMs":  47277,
+                      "endMs":  47849
+                  },
+                  {
+                      "cueId":  "act4",
+                      "word":  "duplicates",
+                      "startMs":  47849,
+                      "endMs":  48049
+                  },
+                  {
+                      "cueId":  "act5",
+                      "word":  "Real-time",
+                      "startMs":  50951,
+                      "endMs":  51750
+                  },
+                  {
+                      "cueId":  "act5",
+                      "word":  "peace",
+                      "startMs":  51750,
+                      "endMs":  52212
+                  },
+                  {
+                      "cueId":  "act5",
+                      "word":  "of",
+                      "startMs":  52212,
+                      "endMs":  52363
+                  },
+                  {
+                      "cueId":  "act5",
+                      "word":  "mind",
+                      "startMs":  52363,
+                      "endMs":  53638
+                  },
+                  {
+                      "cueId":  "act5",
+                      "word":  "right",
+                      "startMs":  53638,
+                      "endMs":  54017
+                  },
+                  {
+                      "cueId":  "act5",
+                      "word":  "on",
+                      "startMs":  54017,
+                      "endMs":  54251
+                  },
+                  {
+                      "cueId":  "act5",
+                      "word":  "schedule",
+                      "startMs":  54251,
+                      "endMs":  56477
+                  },
+                  {
+                      "cueId":  "act5",
+                      "word":  "Try",
+                      "startMs":  56477,
+                      "endMs":  56862
+                  },
+                  {
+                      "cueId":  "act5",
+                      "word":  "CareSync",
+                      "startMs":  56862,
+                      "endMs":  57641
+                  },
+                  {
+                      "cueId":  "act5",
+                      "word":  "today",
+                      "startMs":  57641,
+                      "endMs":  57009
+                  }
+              ]
+}

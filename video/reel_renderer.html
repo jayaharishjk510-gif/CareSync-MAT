@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>CareSync 2D Motion Graphics Reel Renderer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+      background: #050816;
+    }
+    canvas {
+      display: block;
+      width: 1080px;
+      height: 1920px;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="stage" width="1080" height="1920"></canvas>
+  <script>
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+    const W = 1080;
+    const H = 1920;
+
+    // Will be injected by Playwright from voiceover_timings.json
+    window.__TIMINGS__ = { cues: [], words: [] };
+    window.__WORD_CHUNKS__ = [];
+
+    window.setTimings = (timings) => {
+      window.__TIMINGS__ = timings;
+      // Group words per cue into crisp 3-word dynamic caption chunks (clean TikTok/Reels cadence)
+      const chunks = [];
+      for (const cue of timings.cues) {
+        const cueWords = timings.words.filter((w) => w.cueId === cue.id);
+        for (let i = 0; i < cueWords.length; i += 3) {
+          const slice = cueWords.slice(i, i + 3);
+          if (slice.length > 0) {
+            chunks.push({
+              cueId: cue.id,
+              startMs: slice[0].startMs,
+              endMs: slice[slice.length - 1].endMs + 220,
+              words: slice
+            });
+          }
+        }
+      }
+      window.__WORD_CHUNKS__ = chunks;
+    };
+
+    // --- Math & Easing Helpers ---
+    const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const prog = (t, start, dur) => clamp((t - start) / dur, 0, 1);
+
+    function easeOutCubic(x) {
+      return 1 - Math.pow(1 - x, 3);
+    }
+    function easeOutExpo(x) {
+      return x === 1 ? 1 : 1 - Math.pow(2, -10 * x);
+    }
+    function easeOutBack(x) {
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+    }
+    function easeInOutCubic(x) {
+      return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+    }
+
+    // Halftone Pattern Generator
+    function createHalftonePattern(spacing = 22, dotR = 2.6, color = 'rgba(148, 163, 184, 0.14)') {
+      const pCanvas = document.createElement('canvas');
+      pCanvas.width = spacing;
+      pCanvas.height = spacing;
+      const pCtx = pCanvas.getContext('2d');
+      pCtx.fillStyle = color;
+      pCtx.beginPath();
+      pCtx.arc(spacing / 2, spacing / 2, dotR, 0, Math.PI * 2);
+      pCtx.fill();
+      return ctx.createPattern(pCanvas, 'repeat');
+    }
+
+    const bgHalftone = createHalftonePattern(24, 2.5, 'rgba(148, 163, 184, 0.11)');
+    const panelHalftone = createHalftonePattern(18, 2.2, 'rgba(56, 189, 248, 0.10)');
+    const warmHalftone = createHalftonePattern(18, 2.2, 'rgba(245, 158, 11, 0.10)');
+    const redHalftone = createHalftonePattern(18, 2.2, 'rgba(244, 63, 94, 0.12)');
+
+    // Deterministic pseudo-random matrix for QR with authentic concentric finder eyes
+    const QR_MATRIX = [];
+    for (let r = 0; r < 11; r++) {
+      const row = [];
+      for (let c = 0; c < 11; c++) {
+        const inTL = r < 4 && c < 4;
+        const inTR = r < 4 && c > 6;
+        const inBL = r > 6 && c < 4;
+        if (inTL || inTR || inBL) {
+          const lr = r > 6 ? 10 - r : r;
+          const lc = c > 6 ? 10 - c : c;
+          // 4x4 corner zone: 3x3 finder eye with white separator row/col at index 3
+          if (lr === 3 || lc === 3) {
+            row.push(0);
+          } else if (lr === 1 && lc === 1) {
+            row.push(1);
+          } else if (lr === 0 || lr === 2 || lc === 0 || lc === 2) {
+            row.push(1);
+          } else {
+            row.push(0);
+          }
+        } else {
+          row.push(((r * 17 + c * 31 + 7) % 5) < 3 ? 1 : 0);
+        }
+      }
+      QR_MATRIX.push(row);
+    }
+
+    // --- Vector Primitives ---
+    function roundRect(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+    }
+
+    function drawComicPanel(x, y, w, h, r = 28, borderColor = '#E2E8F0', bgFill = '#0F172A', halftone = panelHalftone) {
+      ctx.save();
+      // Comic ink hard shadow
+      ctx.fillStyle = '#020617';
+      roundRect(x + 12, y + 14, w, h, r);
+      ctx.fill();
+
+      // Main panel fill
+      ctx.fillStyle = bgFill;
+      roundRect(x, y, w, h, r);
+      ctx.fill();
+
+      // Clip interior for halftone texture
+      ctx.save();
+      roundRect(x, y, w, h, r);
+      ctx.clip();
+      if (halftone) {
+        ctx.fillStyle = halftone;
+        ctx.fillRect(x, y, w, h);
+      }
+      ctx.restore();
+
+      // Thick comic border
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = borderColor;
+      roundRect(x, y, w, h, r);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Symbolic Vector Elderly Patient Silhouette
+    function drawPatientSilhouette(cx, cy, scale = 1, pose = 'reach', moodColor = '#38BDF8') {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(scale, scale);
+
+      // Subtle rim glow
+      ctx.shadowColor = moodColor;
+      ctx.shadowBlur = 26;
+      ctx.fillStyle = '#020617';
+      ctx.strokeStyle = moodColor;
+      ctx.lineWidth = 4;
+
+      // Head (slightly tilted elderly posture)
+      ctx.beginPath();
+      ctx.arc(10, -145, 42, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Glasses symbolic rim
+      ctx.strokeStyle = '#F8FAFC';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(34, -145, 11, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Torso silhouette
+      ctx.fillStyle = '#020617';
+      ctx.strokeStyle = moodColor;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-55, 80);
+      ctx.quadraticCurveTo(-60, -85, -5, -95);
+      ctx.quadraticCurveTo(45, -95, 55, 80);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Arm reaching or holding chin
+      ctx.beginPath();
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 22;
+      ctx.strokeStyle = '#020617';
+      if (pose === 'reach') {
+        ctx.moveTo(28, -55);
+        ctx.quadraticCurveTo(95, -45, 130, -72);
+      } else if (pose === 'confused') {
+        ctx.moveTo(20, -55);
+        ctx.quadraticCurveTo(75, -80, 58, -118);
+      } else {
+        ctx.moveTo(28, -50);
+        ctx.quadraticCurveTo(78, -25, 108, -45);
+      }
+      ctx.stroke();
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = moodColor;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // Symbolic Vector Caregiver Silhouette
+    function drawCaregiverSilhouette(cx, cy, scale = 1, moodColor = '#10B981') {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(scale, scale);
+
+      ctx.shadowColor = moodColor;
+      ctx.shadowBlur = 24;
+      ctx.fillStyle = '#020617';
+      ctx.strokeStyle = moodColor;
+      ctx.lineWidth = 4;
+
+      // Head
+      ctx.beginPath();
+      ctx.arc(0, -142, 40, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Ponytail / hair accent silhouette
+      ctx.beginPath();
+      ctx.arc(-38, -146, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Shoulders / Torso
+      ctx.beginPath();
+      ctx.moveTo(-64, 78);
+      ctx.quadraticCurveTo(-56, -86, 0, -90);
+      ctx.quadraticCurveTo(56, -86, 64, 78);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Heart/Care badge on chest
+      ctx.fillStyle = moodColor;
+      ctx.beginPath();
+      ctx.arc(18, -32, 9, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    // Symbolic Vector CareSync Brand Emblem
+    function drawCareSyncEmblem(cx, cy, size = 180, pulse = 0) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      const s = size / 180;
+      ctx.scale(s, s);
+
+      // Outer glow halo
+      const grad = ctx.createRadialGradient(0, 0, 20, 0, 0, 150 + pulse * 20);
+      grad.addColorStop(0, 'rgba(37, 99, 235, 0.55)');
+      grad.addColorStop(0.6, 'rgba(56, 189, 248, 0.18)');
+      grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, 165, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rounded Shield Container
+      const boxGrad = ctx.createLinearGradient(-80, -80, 80, 80);
+      boxGrad.addColorStop(0, '#2563EB');
+      boxGrad.addColorStop(1, '#0EA5E9');
+      ctx.fillStyle = boxGrad;
+      ctx.strokeStyle = '#E0F2FE';
+      ctx.lineWidth = 6;
+      roundRect(-78, -78, 156, 156, 42);
+      ctx.fill();
+      ctx.stroke();
+
+      // Pill / Heartbeat Cross Icon inside
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // Stylized ECG Pulse Line
+      ctx.beginPath();
+      ctx.moveTo(-50, 8);
+      ctx.lineTo(-22, 8);
+      ctx.lineTo(-8, -32);
+      ctx.lineTo(12, 34);
+      ctx.lineTo(28, -10);
+      ctx.lineTo(38, 8);
+      ctx.lineTo(52, 8);
+      ctx.stroke();
+
+      // Subtle glowing dot on top right
+      ctx.fillStyle = '#34D399';
+      ctx.beginPath();
+      ctx.arc(46, -42, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    // 2D Vector Smartphone Frame
+    function drawVectorPhone(x, y, w, h, borderColor = '#38BDF8', headerText = 'CareSync') {
+      ctx.save();
+      // Hard shadow
+      ctx.fillStyle = '#020617';
+      roundRect(x + 14, y + 18, w, h, 48);
+      ctx.fill();
+
+      // Outer body
+      ctx.fillStyle = '#0B1224';
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 6;
+      roundRect(x, y, w, h, 48);
+      ctx.fill();
+      ctx.stroke();
+
+      // Top speaker/island
+      ctx.fillStyle = '#1E293B';
+      roundRect(x + w / 2 - 58, y + 18, 116, 20, 10);
+      ctx.fill();
+
+      // App header bar inside screen
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.8)';
+      roundRect(x + 20, y + 54, w - 40, 62, 18);
+      ctx.fill();
+
+      ctx.fillStyle = '#38BDF8';
+      ctx.beginPath();
+      ctx.arc(x + 52, y + 85, 14, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#F8FAFC';
+      ctx.font = '800 26px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(headerText, x + 80, y + 86);
+
+      ctx.restore();
+    }
+
+    // Camera Transform Calculations (Punch-Zooms, Whip-Pans, Shakes)
+    function computeCamera(t) {
+      let scale = 1.0;
+      let tx = 0;
+      let ty = 0;
+
+      const punchEvents = [
+        [150, 0.08, 600],
+        [10800, 0.06, 500],
+        [20000, 0.10, 750],
+        [34100, 0.07, 650],
+        [44600, 0.09, 650],
+        [50500, 0.07, 800]
+      ];
+      for (const [start, amp, dur] of punchEvents) {
+        if (t >= start && t <= start + dur) {
+          const p = (t - start) / dur;
+          scale += amp * Math.sin(Math.PI * p) * Math.exp(-p * 1.8);
+        }
+      }
+
+      const shakeEvents = [
+        [4000, 14, 420],
+        [10800, 12, 360],
+        [20000, 16, 420],
+        [44600, 14, 380]
+      ];
+      for (const [start, intensity, dur] of shakeEvents) {
+        if (t >= start && t <= start + dur) {
+          const p = (t - start) / dur;
+          const decay = 1 - p;
+          tx += Math.sin(t * 0.09) * intensity * decay;
+          ty += Math.cos(t * 0.13) * intensity * decay;
+        }
+      }
+
+      return { scale, tx, ty };
+    }
+
+    // Whip-pan offset helper (enters cleanly from left or right with speed lines)
+    function getWhipPan(t, startMs, durMs = 420, fromDir = 1) {
+      if (t < startMs) return { dx: fromDir * 1200, blur: 0 };
+      if (t > startMs + durMs) return { dx: 0, blur: 0 };
+      const p = easeOutExpo((t - startMs) / durMs);
+      const dx = (1 - p) * fromDir * 1150;
+      const blur = (1 - p);
+      return { dx, blur };
+    }
+
+    function drawSpeedLines(alpha, dir = 1) {
+      if (alpha <= 0.02) return;
+      ctx.save();
+      ctx.strokeStyle = `rgba(56, 189, 248, ${alpha * 0.45})`;
+      ctx.lineWidth = 4;
+      for (let i = 0; i < 16; i++) {
+        const y = 180 + i * 105;
+        const len = 180 + ((i * 97) % 240);
+        const x = dir > 0 ? 120 + ((i * 151) % 600) : 960 - ((i * 151) % 600);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - dir * len, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Upper-Third Kinetic Impact Title
+    function drawUpperThirdTitle(t, startMs, endMs, tagText, mainTitle, accentColor = '#38BDF8') {
+      if (t < startMs || t > endMs) return;
+      const inP = easeOutBack(prog(t, startMs, 380));
+      const outP = t > endMs - 260 ? 1 - prog(t, endMs - 260, 260) : 1;
+      const alpha = clamp(outP, 0, 1);
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const yOffset = (1 - inP) * -45;
+      ctx.translate(W / 2, 165 + yOffset);
+      ctx.scale(0.85 + 0.15 * inP, 0.85 + 0.15 * inP);
+
+      // Chapter pill tag
+      ctx.font = '800 24px "Segoe UI", Arial, sans-serif';
+      const tagW = ctx.measureText(tagText).width + 44;
+      ctx.fillStyle = accentColor;
+      roundRect(-tagW / 2, -62, tagW, 38, 19);
+      ctx.fill();
+
+      ctx.fillStyle = '#020617';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(tagText, 0, -42);
+
+      // Main bold comic kinetic title
+      ctx.font = '900 74px "Impact", "Segoe UI Black", Arial, sans-serif';
+      ctx.lineWidth = 14;
+      ctx.strokeStyle = '#020617';
+      ctx.lineJoin = 'round';
+      ctx.strokeText(mainTitle, 0, 26);
+
+      ctx.shadowColor = accentColor;
+      ctx.shadowBlur = 22;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(mainTitle, 0, 26);
+
+      // Underline bar
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = accentColor;
+      roundRect(-120 * inP, 76, 240 * inP, 7, 4);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    // Word-by-Word Burned-In Reels/TikTok Dynamic Subtitles
+    function drawDynamicCaptions(t) {
+      const chunk = window.__WORD_CHUNKS__.find((c) => t >= c.startMs - 80 && t <= c.endMs);
+      if (!chunk) return;
+
+      const fade = t < chunk.startMs + 120 ? prog(t, chunk.startMs - 80, 180) : 1;
+      ctx.save();
+      ctx.globalAlpha = clamp(fade, 0, 1);
+
+      // Measure words with generous spacing so scaled active word never touches neighbors
+      ctx.font = '900 46px "Segoe UI", "Plus Jakarta Sans", Arial, sans-serif';
+      const spaceW = 24;
+      const wordInfos = chunk.words.map((w) => {
+        const clean = w.word;
+        const width = ctx.measureText(clean).width;
+        return { ...w, clean, width };
+      });
+
+      const totalW = wordInfos.reduce((acc, w) => acc + w.width, 0) + spaceW * (wordInfos.length - 1);
+      const pillPadX = 48;
+      const pillW = Math.min(980, totalW + pillPadX * 2);
+      const pillH = 98;
+      const captionY = 1580;
+
+      // High-contrast comic caption capsule
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.90)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.50)';
+      ctx.lineWidth = 3.5;
+      roundRect(W / 2 - pillW / 2, captionY - pillH / 2, pillW, pillH, 28);
+      ctx.fill();
+      ctx.stroke();
+
+      // Render each word cleanly
+      let curX = W / 2 - totalW / 2;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+
+      for (const w of wordInfos) {
+        const isActive = t >= w.startMs - 40 && t <= w.endMs + 40;
+        const isSpoken = t > w.endMs + 40;
+
+        ctx.save();
+        const cx = curX + w.width / 2;
+        ctx.translate(cx, captionY);
+
+        if (isActive) {
+          ctx.scale(1.10, 1.10);
+          ctx.shadowColor = '#FACC15';
+          ctx.shadowBlur = 18;
+        }
+
+        ctx.lineWidth = 10;
+        ctx.strokeStyle = '#020617';
+        ctx.lineJoin = 'round';
+        ctx.strokeText(w.clean, -w.width / 2, 0);
+
+        ctx.fillStyle = isActive ? '#FACC15' : isSpoken ? '#38BDF8' : '#F8FAFC';
+        ctx.fillText(w.clean, -w.width / 2, 0);
+
+        ctx.restore();
+        curX += w.width + spaceW;
+      }
+
+      ctx.restore();
+    }
+
+    // --- SCENE RENDERERS ---
+
+    // SCENE 0: Opening Hook (0 - 7,000ms)
+    function drawScene0(t) {
+      const pIn = easeOutExpo(prog(t, 0, 700));
+      const isAlert = t >= 3900;
+      const alertGlow = isAlert ? (0.5 + 0.5 * Math.sin((t - 3900) * 0.015)) : 0;
+
+      // Giant Comic Center Panel
+      drawComicPanel(75, 310, 930, 1120, 36, isAlert ? '#F43F5E' : '#38BDF8', '#0A1128', isAlert ? redHalftone : panelHalftone);
+
+      // Background Glowing Analog Clock Vector
+      ctx.save();
+      ctx.translate(540, 720);
+      const clockScale = 0.8 + 0.2 * pIn;
+      ctx.scale(clockScale, clockScale);
+
+      const glowColor = isAlert ? 'rgba(244, 63, 94, 0.35)' : 'rgba(56, 189, 248, 0.22)';
+      const cGrad = ctx.createRadialGradient(0, 0, 40, 0, 0, 310);
+      cGrad.addColorStop(0, glowColor);
+      cGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = cGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, 310, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = isAlert ? '#F43F5E' : 'rgba(56, 189, 248, 0.45)';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.arc(0, 0, 230, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Clock ticks
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ang) * 195, Math.sin(ang) * 195);
+        ctx.lineTo(Math.cos(ang) * 218, Math.sin(ang) * 218);
+        ctx.stroke();
+      }
+
+      // Sweeping clock hand
+      const minuteAngle = -Math.PI / 2 + (t / 7000) * Math.PI * 1.4;
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(minuteAngle) * 155, Math.sin(minuteAngle) * 155);
+      ctx.stroke();
+      ctx.restore();
+
+      // Elderly Patient Silhouette reaching toward tipped pill bottle
+      drawPatientSilhouette(370, 1020, 1.45, 'reach', isAlert ? '#F43F5E' : '#38BDF8');
+
+      // Glowing Tipped Pill Bottle + Floating Pill on right
+      ctx.save();
+      ctx.translate(725, 920 + Math.sin(t * 0.004) * 10);
+      ctx.rotate(-0.35);
+      ctx.fillStyle = isAlert ? '#4C0519' : '#1E293B';
+      ctx.strokeStyle = isAlert ? '#FB7185' : '#FACC15';
+      ctx.lineWidth = 5;
+      roundRect(-45, -75, 90, 130, 16);
+      ctx.fill();
+      ctx.stroke();
+      // Cap
+      ctx.fillStyle = '#E2E8F0';
+      roundRect(-50, -96, 100, 26, 8);
+      ctx.fill();
+      ctx.restore();
+
+      // Loose capsule floating
+      ctx.save();
+      ctx.translate(640, 1055 + Math.cos(t * 0.006) * 8);
+      ctx.rotate(0.5);
+      ctx.fillStyle = '#FACC15';
+      roundRect(-24, -10, 48, 20, 10);
+      ctx.fill();
+      ctx.restore();
+
+      // At 3.9s: Comic Warning Pill ("UNTIL TOMORROW" / Alert Badge)
+      if (isAlert) {
+        const pop = easeOutBack(prog(t, 3900, 320));
+        ctx.save();
+        ctx.translate(540, 1280);
+        ctx.scale(pop, pop);
+        ctx.fillStyle = '#E11D48';
+        ctx.strokeStyle = '#FFE4E6';
+        ctx.lineWidth = 4;
+        roundRect(-220, -40, 440, 80, 24);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 32px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('!  MISSED DOSE RISK', 0, 2);
+        ctx.restore();
+      }
+
+      drawUpperThirdTitle(t, 120, 6900, 'THE HOOK', 'ONE MISSED PILL', isAlert ? '#FB7185' : '#38BDF8');
+    }
+
+    // SCENE 1: Comic Split Panels - Confusing Schedules & Distant Caregiver (7,000 - 20,000ms)
+    function drawScene1(t) {
+      const topWhip = getWhipPan(t, 7000, 460, -1);
+      drawSpeedLines(topWhip.blur, -1);
+
+      // TOP COMIC PANEL: Patient confused between Before Food vs After Food
+      ctx.save();
+      ctx.translate(topWhip.dx, 0);
+      drawComicPanel(75, 310, 930, 520, 32, '#F59E0B', '#0F172A', warmHalftone);
+
+      drawPatientSilhouette(260, 660, 1.05, 'confused', '#F59E0B');
+
+      // Clashing Floating Question Cards
+      const wobble = Math.sin(t * 0.005) * 10;
+      const clash = t >= 10600 ? easeOutBack(prog(t, 10600, 350)) : 0.7;
+
+      // Card A: Before Food?
+      ctx.save();
+      ctx.translate(580, 460 + wobble);
+      ctx.rotate(-0.06);
+      ctx.scale(clash, clash);
+      ctx.fillStyle = '#064E3B';
+      ctx.strokeStyle = '#34D399';
+      ctx.lineWidth = 4;
+      roundRect(-165, -48, 330, 96, 22);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ECFDF5';
+      ctx.font = '800 30px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('BEFORE FOOD ?', 0, 2);
+      ctx.restore();
+
+      // Card B: After Food?
+      ctx.save();
+      ctx.translate(720, 645 - wobble);
+      ctx.rotate(0.06);
+      ctx.scale(clash, clash);
+      ctx.fillStyle = '#78350F';
+      ctx.strokeStyle = '#FBBF24';
+      ctx.lineWidth = 4;
+      roundRect(-165, -48, 330, 96, 22);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FFFBEB';
+      ctx.font = '800 30px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('AFTER FOOD ?', 0, 2);
+      ctx.restore();
+
+      // "?" comic burst cleanly positioned away from food card
+      ctx.fillStyle = '#FACC15';
+      ctx.font = '900 64px "Impact", Arial, sans-serif';
+      ctx.fillText('???', 330, 410 + Math.sin(t * 0.008) * 6);
+      ctx.restore();
+
+      // BOTTOM COMIC PANEL (Whip-pans from right at 14,600ms): Caregiver miles away
+      if (t >= 14500) {
+        const botWhip = getWhipPan(t, 14550, 460, 1);
+        drawSpeedLines(botWhip.blur, 1);
+
+        ctx.save();
+        ctx.translate(botWhip.dx, 0);
+        drawComicPanel(75, 875, 930, 520, 32, '#FB7185', '#0B1120', redHalftone);
+
+        drawCaregiverSilhouette(780, 1225, 1.05, '#FB7185');
+
+        // Caregiver glowing dark phone showing "NO UPDATES / MILES AWAY"
+        drawVectorPhone(145, 930, 350, 415, '#FB7185', 'Caregiver');
+
+        ctx.fillStyle = '#4C0519';
+        ctx.strokeStyle = '#FB7185';
+        ctx.lineWidth = 3;
+        roundRect(175, 1080, 290, 125, 20);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#FFE4E6';
+        ctx.font = '800 24px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('DOSE STATUS:', 320, 1125);
+        ctx.fillStyle = '#FB7185';
+        ctx.font = '900 32px "Segoe UI", Arial, sans-serif';
+        ctx.fillText('UNKNOWN', 320, 1168);
+
+        // Pulsing distance wave rings
+        const ringP = ((t - 14550) % 1200) / 1200;
+        ctx.strokeStyle = `rgba(251, 113, 133, ${1 - ringP})`;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(620, 1110, 35 + ringP * 110, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#FDA4AF';
+        ctx.font = '800 24px "Segoe UI", Arial, sans-serif';
+        ctx.fillText('MILES AWAY', 620, 1265);
+        ctx.restore();
+      }
+
+      drawUpperThirdTitle(t, 7100, 19800, 'THE PROBLEM', 'SILENT ANXIETY', '#F59E0B');
+    }
+
+    // SCENE 2: Flash -> Meet CareSync Brand & App Reveal (20,000 - 27,400ms)
+    function drawScene2(t) {
+      const pEmblem = easeOutBack(prog(t, 20050, 750));
+      const moveProgress = easeInOutCubic(prog(t, 23200, 1400));
+
+      // Background cosmic blue glow
+      const bgGrad = ctx.createRadialGradient(540, 820, 50, 540, 820, 620);
+      bgGrad.addColorStop(0, 'rgba(37, 99, 235, 0.38)');
+      bgGrad.addColorStop(1, 'rgba(5, 8, 22, 0)');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Orbiting rings behind CareSync
+      ctx.save();
+      ctx.translate(540, lerp(800, 500, moveProgress));
+      ctx.rotate(t * 0.0008);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([24, 18]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 240, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // Emblem transitions upward while vector smartphone rises below
+      const emblemY = lerp(780, 480, moveProgress);
+      const emblemSize = lerp(280, 150, moveProgress) * pEmblem;
+      drawCareSyncEmblem(540, emblemY, emblemSize, Math.sin(t * 0.006));
+
+      // Wordmark
+      ctx.save();
+      ctx.globalAlpha = clamp(prog(t, 20500, 500), 0, 1);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 72px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('CareSync', 540, lerp(1000, 610, moveProgress));
+      ctx.fillStyle = '#38BDF8';
+      ctx.font = '700 28px "Segoe UI", Arial, sans-serif';
+      ctx.fillText('CLARITY FOR PATIENTS • TELEMETRY FOR FAMILIES', 540, lerp(1060, 660, moveProgress));
+      ctx.restore();
+
+      // Sleek 2D Vector Smartphone slides up cleanly in second half of Scene 2
+      if (moveProgress > 0.05) {
+        const phoneY = lerp(1950, 725, moveProgress);
+        drawVectorPhone(210, phoneY, 660, 720, '#38BDF8', 'Hello, Harish!');
+
+        // Clean mini summary cards inside phone
+        ctx.save();
+        ctx.fillStyle = '#1E293B';
+        roundRect(245, phoneY + 140, 590, 130, 24);
+        ctx.fill();
+        ctx.fillStyle = '#38BDF8';
+        ctx.font = '800 26px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText("TODAY'S SCHEDULE", 275, phoneY + 185);
+        ctx.fillStyle = '#94A3B8';
+        ctx.font = '600 24px "Segoe UI", Arial, sans-serif';
+        ctx.fillText('2 Medications Active • Real-Time Sync Ready', 275, phoneY + 230);
+
+        // Two symbolic role pills
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.18)';
+        ctx.strokeStyle = '#10B981';
+        ctx.lineWidth = 3;
+        roundRect(245, phoneY + 300, 285, 110, 22);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#34D399';
+        ctx.font = '800 26px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('PATIENT PWA', 387, phoneY + 358);
+
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+        ctx.strokeStyle = '#38BDF8';
+        roundRect(550, phoneY + 300, 285, 110, 22);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#7DD3FC';
+        ctx.fillText('CAREGIVER VIEW', 692, phoneY + 358);
+        ctx.restore();
+      }
+
+      drawUpperThirdTitle(t, 20050, 27300, 'THE SOLUTION', 'MEET CARESYNC', '#38BDF8');
+    }
+
+    // SCENE 3: Meal-Smart Schedules, Chimes & One-Tap Dose Log (27,400 - 42,200ms)
+    function drawScene3(t) {
+      const card1Whip = getWhipPan(t, 27400, 480, -1);
+      const card2Whip = getWhipPan(t, 28400, 480, 1);
+      drawSpeedLines(Math.max(card1Whip.blur, card2Whip.blur), -1);
+
+      // Oversized Centered Vector Smartphone UI Stage
+      drawVectorPhone(135, 315, 810, 1110, '#2563EB', 'Today’s Doses');
+
+      const alarmFired = t >= 34100;
+      const doseTapped = t >= 37500;
+      const tapAnim = doseTapped ? easeOutBack(prog(t, 37500, 380)) : 0;
+
+      // CARD 1: Metformin 500mg — EMERALD BEFORE FOOD
+      ctx.save();
+      ctx.translate(card1Whip.dx, 0);
+      const c1Y = 485;
+      ctx.fillStyle = doseTapped ? '#052E16' : '#0F172A';
+      ctx.strokeStyle = '#10B981';
+      ctx.lineWidth = 5;
+      roundRect(175, c1Y, 730, 215, 28);
+      ctx.fill();
+      ctx.stroke();
+
+      // Pill badge
+      ctx.fillStyle = '#065F46';
+      roundRect(205, c1Y + 28, 74, 74, 20);
+      ctx.fill();
+      ctx.fillStyle = '#34D399';
+      ctx.font = '800 34px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Rx', 242, c1Y + 67);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 34px "Segoe UI", Arial, sans-serif';
+      ctx.fillText('Metformin 500mg', 300, c1Y + 48);
+
+      // Emerald BEFORE FOOD badge
+      ctx.fillStyle = '#10B981';
+      roundRect(300, c1Y + 80, 215, 42, 12);
+      ctx.fill();
+      ctx.fillStyle = '#022C22';
+      ctx.font = '900 22px "Segoe UI", Arial, sans-serif';
+      ctx.fillText('BEFORE FOOD', 322, c1Y + 102);
+
+      // Slot text
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '700 24px "Segoe UI", Arial, sans-serif';
+      ctx.fillText('Morning Slot • 08:00 AM', 205, c1Y + 168);
+
+      // Action button: Mark Taken -> Taken!
+      ctx.fillStyle = doseTapped ? '#10B981' : '#2563EB';
+      roundRect(650, c1Y + 132, 225, 60, 16);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '800 25px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(doseTapped ? '✓  TAKEN' : 'MARK TAKEN', 762, c1Y + 163);
+      ctx.restore();
+
+      // Vector Tap Ripple on Mark Taken at 37.5s
+      if (t >= 37450 && t <= 38400) {
+        const rp = (t - 37450) / 950;
+        ctx.save();
+        ctx.strokeStyle = `rgba(52, 211, 153, ${1 - rp})`;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(762, c1Y + 162, 20 + rp * 110, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // CARD 2: Atorvastatin 20mg — AMBER AFTER FOOD
+      ctx.save();
+      ctx.translate(card2Whip.dx, 0);
+      const c2Y = 735;
+      ctx.fillStyle = '#0F172A';
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 5;
+      roundRect(175, c2Y, 730, 215, 28);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#78350F';
+      roundRect(205, c2Y + 28, 74, 74, 20);
+      ctx.fill();
+      ctx.fillStyle = '#FBBF24';
+      ctx.font = '800 34px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Rx', 242, c2Y + 67);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 34px "Segoe UI", Arial, sans-serif';
+      ctx.fillText('Atorvastatin 20mg', 300, c2Y + 48);
+
+      // Amber AFTER FOOD badge
+      ctx.fillStyle = '#F59E0B';
+      roundRect(300, c2Y + 80, 205, 42, 12);
+      ctx.fill();
+      ctx.fillStyle = '#451A03';
+      ctx.font = '900 22px "Segoe UI", Arial, sans-serif';
+      ctx.fillText('AFTER FOOD', 324, c2Y + 102);
+
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '700 24px "Segoe UI", Arial, sans-serif';
+      ctx.fillText('Night Slot • 09:00 PM', 205, c2Y + 168);
+
+      ctx.fillStyle = '#1E293B';
+      roundRect(675, c2Y + 132, 200, 60, 16);
+      ctx.fill();
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '700 24px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('UPCOMING', 775, c2Y + 163);
+      ctx.restore();
+
+      // Stock Auto-Decrement Counter Card at bottom of phone
+      const sY = 985;
+      ctx.save();
+      ctx.fillStyle = '#1E293B';
+      ctx.strokeStyle = doseTapped ? '#34D399' : '#334155';
+      ctx.lineWidth = 4;
+      roundRect(175, sY, 730, 145, 24);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '800 22px "Segoe UI", Arial, sans-serif';
+      ctx.fillText('AUTO INVENTORY TRACKER', 210, sY + 45);
+
+      const stockVal = doseTapped ? 29 : 30;
+      ctx.fillStyle = doseTapped ? '#34D399' : '#F8FAFC';
+      ctx.font = '900 34px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(`${stockVal} pills remaining`, 210, sY + 98);
+
+      // Progress bar with clear margin
+      ctx.fillStyle = '#0F172A';
+      roundRect(595, sY + 78, 275, 24, 12);
+      ctx.fill();
+      ctx.fillStyle = doseTapped ? '#10B981' : '#38BDF8';
+      roundRect(595, sY + 78, lerp(250, 236, tapAnim), 24, 12);
+      ctx.fill();
+      ctx.restore();
+
+      // Dropping PWA Notification Banner at 34,100ms
+      if (alarmFired && t < 41500) {
+        const dropP = easeOutBack(prog(t, 34100, 420));
+        const notifY = lerp(-140, 340, dropP);
+        ctx.save();
+        // Notification glow
+        ctx.shadowColor = '#38BDF8';
+        ctx.shadowBlur = 24;
+        ctx.fillStyle = '#0F172A';
+        ctx.strokeStyle = '#38BDF8';
+        ctx.lineWidth = 5;
+        roundRect(110, notifY, 860, 138, 28);
+        ctx.fill();
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // Soundwave arcs
+        const wave = ((t - 34100) % 700) / 700;
+        ctx.strokeStyle = `rgba(56, 189, 248, ${1 - wave})`;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(178, notifY + 69, 32 + wave * 28, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#2563EB';
+        roundRect(142, notifY + 34, 72, 72, 18);
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 32px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('🔔', 178, notifY + 74);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#38BDF8';
+        ctx.font = '800 22px "Segoe UI", Arial, sans-serif';
+        ctx.fillText('CARESYNC • SCHEDULED DOSE ALARM (08:00 AM)', 236, notifY + 48);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '800 28px "Segoe UI", Arial, sans-serif';
+        ctx.fillText('Time to take Metformin 500mg • Before Food', 236, notifY + 92);
+        ctx.restore();
+      }
+
+      if (t < 34000) {
+        drawUpperThirdTitle(t, 27400, 34000, 'MEAL CONTEXT', 'MEAL-SMART TIMING', '#10B981');
+      } else {
+        drawUpperThirdTitle(t, 34000, 42100, 'AUTO REMINDERS', 'ONE-TAP TRACKING', '#38BDF8');
+      }
+    }
+
+    // SCENE 4: Diagonal Comic Split — QR Caregiver Link (42,200 - 50,400ms)
+    function drawScene4(t) {
+      const splitWhip = getWhipPan(t, 42200, 450, 1);
+      drawSpeedLines(splitWhip.blur, 1);
+
+      const locked = t >= 44600;
+      const lockP = locked ? easeOutBack(prog(t, 44600, 420)) : 0;
+
+      ctx.save();
+      ctx.translate(splitWhip.dx, 0);
+
+      // TOP PANEL: Patient QR Code Generator
+      drawComicPanel(75, 310, 930, 515, 32, '#38BDF8', '#0A132C', panelHalftone);
+      drawPatientSilhouette(220, 650, 0.95, 'calm', '#38BDF8');
+
+      // Animated Glowing QR Vector Matrix
+      const qrX = 480;
+      const qrY = 400;
+      const cellSize = 26;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 6;
+      roundRect(qrX - 24, qrY - 24, 11 * cellSize + 48, 11 * cellSize + 48, 24);
+      ctx.fill();
+      ctx.stroke();
+
+      for (let r = 0; r < 11; r++) {
+        for (let c = 0; c < 11; c++) {
+          if (QR_MATRIX[r][c]) {
+            ctx.fillStyle = '#0F172A';
+            ctx.fillRect(qrX + c * cellSize, qrY + r * cellSize, cellSize - 2, cellSize - 2);
+          }
+        }
+      }
+
+      // Sweeping cyan scanner laser across QR before lock
+      if (!locked) {
+        const scanY = qrY + ((Math.sin((t - 42200) * 0.008) * 0.5 + 0.5) * (11 * cellSize));
+        ctx.strokeStyle = '#10B981';
+        ctx.lineWidth = 6;
+        ctx.shadowColor = '#10B981';
+        ctx.shadowBlur = 18;
+        ctx.beginPath();
+        ctx.moveTo(qrX - 18, scanY);
+        ctx.lineTo(qrX + 11 * cellSize + 18, scanY);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
+
+      // BOTTOM PANEL: Caregiver Linked Telemetry
+      drawComicPanel(75, 875, 930, 520, 32, locked ? '#10B981' : '#38BDF8', '#09152B', panelHalftone);
+      drawCaregiverSilhouette(830, 1220, 0.95, locked ? '#10B981' : '#38BDF8');
+
+      // Caregiver dashboard card
+      ctx.fillStyle = '#0F172A';
+      ctx.strokeStyle = locked ? '#10B981' : '#334155';
+      ctx.lineWidth = 5;
+      roundRect(125, 945, 540, 375, 28);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = locked ? '#34D399' : '#38BDF8';
+      ctx.font = '800 24px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(locked ? '● LIVE CAREGIVER SYNC' : 'SCANNING PATIENT QR...', 165, 1005);
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 44px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(locked ? '98% Adherence' : 'Connecting...', 165, 1085);
+
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '700 26px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(locked ? 'Metformin 500mg • Taken 08:02 AM' : 'Idempotent Deterministic Key', 165, 1145);
+
+      if (locked) {
+        ctx.fillStyle = '#065F46';
+        roundRect(165, 1195, 420, 68, 18);
+        ctx.fill();
+        ctx.fillStyle = '#A7F3D0';
+        ctx.font = '900 24px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('✓  LINKED • 0 DUPLICATES', 375, 1230);
+      }
+
+      // Glowing Telemetry Beam bridging both comic panels upon Lock!
+      if (locked) {
+        ctx.save();
+        ctx.strokeStyle = '#10B981';
+        ctx.lineWidth = 10 * lockP;
+        ctx.shadowColor = '#10B981';
+        ctx.shadowBlur = 24;
+        ctx.beginPath();
+        ctx.moveTo(620, 740);
+        ctx.lineTo(620, lerp(740, 945, lockP));
+        ctx.stroke();
+
+        // Central lock badge on the comic gutter
+        ctx.translate(540, 850);
+        ctx.scale(lockP, lockP);
+        ctx.fillStyle = '#10B981';
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 5;
+        roundRect(-165, -38, 330, 76, 38);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#022C22';
+        ctx.font = '900 28px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('INSTANT QR SYNC', 0, 2);
+        ctx.restore();
+      }
+
+      ctx.restore();
+      drawUpperThirdTitle(t, 42200, 50300, 'FAMILY NETWORK', 'ZERO-DUPLICATE QR', '#10B981');
+    }
+
+    // SCENE 5: Closing Payoff & CTA (50,400 - 60,000ms)
+    function drawScene5(t) {
+      const p = easeOutExpo(prog(t, 50400, 900));
+
+      // Radiant blue-emerald glow
+      const g = ctx.createRadialGradient(540, 760, 40, 540, 760, 580);
+      g.addColorStop(0, 'rgba(37, 99, 235, 0.45)');
+      g.addColorStop(0.5, 'rgba(16, 185, 129, 0.20)');
+      g.addColorStop(1, 'rgba(5, 8, 22, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+
+      drawComicPanel(75, 310, 930, 1110, 36, '#38BDF8', '#091229', panelHalftone);
+
+      // United Patient & Caregiver silhouettes flanking CareSync Shield
+      drawPatientSilhouette(265, 840, 0.92 * p, 'calm', '#38BDF8');
+      drawCaregiverSilhouette(815, 840, 0.92 * p, '#10B981');
+
+      // Connecting glowing arc cleanly bridging shield above silhouettes
+      ctx.save();
+      ctx.strokeStyle = '#34D399';
+      ctx.lineWidth = 5;
+      ctx.setLineDash([12, 12]);
+      ctx.beginPath();
+      ctx.arc(540, 725, 235, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // Center CareSync Emblem
+      drawCareSyncEmblem(540, 620, 210 * easeOutBack(prog(t, 50500, 750)), Math.sin(t * 0.005));
+
+      // Title + Feature Chips + Live URL CTA
+      ctx.save();
+      ctx.globalAlpha = p;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 84px "Segoe UI", Arial, sans-serif';
+      ctx.fillText('CareSync', 540, 960);
+
+      ctx.fillStyle = '#CBD5E1';
+      ctx.font = '700 30px "Segoe UI", Arial, sans-serif';
+      ctx.fillText('Medication Tracking & Family Peace of Mind', 540, 1025);
+
+      // 3 crisp feature badges
+      const chips = [
+        { label: 'MEAL TIMING', color: '#10B981', x: 250 },
+        { label: 'PWA ALARMS', color: '#38BDF8', x: 540 },
+        { label: 'QR SYNC', color: '#F59E0B', x: 830 }
+      ];
+      for (const ch of chips) {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+        ctx.strokeStyle = ch.color;
+        ctx.lineWidth = 3;
+        roundRect(ch.x - 125, 1080, 250, 56, 16);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = ch.color;
+        ctx.font = '800 22px "Segoe UI", Arial, sans-serif';
+        ctx.fillText(ch.label, ch.x, 1115);
+      }
+
+      // Glowing URL CTA Pill
+      const ctaPulse = 1 + 0.025 * Math.sin(t * 0.007);
+      ctx.save();
+      ctx.translate(540, 1250);
+      ctx.scale(ctaPulse, ctaPulse);
+      ctx.shadowColor = '#2563EB';
+      ctx.shadowBlur = 28;
+      ctx.fillStyle = '#2563EB';
+      ctx.strokeStyle = '#93C5FD';
+      ctx.lineWidth = 4;
+      roundRect(-310, -48, 620, 96, 48);
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 36px "Segoe UI", Arial, sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('caresync-mat.web.app', 0, 2);
+      ctx.restore();
+
+      ctx.restore();
+
+      drawUpperThirdTitle(t, 50500, 60000, 'TRY IT TODAY', 'PEACE OF MIND', '#34D399');
+    }
+
+    // Master Frame Render Entrypoint
+    window.renderFrame = (timeMs) => {
+      ctx.clearRect(0, 0, W, H);
+
+      // 1. Deep Obsidian Gradient Backdrop
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, '#050816');
+      bg.addColorStop(0.5, '#091128');
+      bg.addColorStop(1, '#040612');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // Animated subtle halftone texture background
+      ctx.save();
+      ctx.translate((timeMs * 0.012) % 24, (timeMs * 0.012) % 24);
+      ctx.fillStyle = bgHalftone;
+      ctx.fillRect(-24, -24, W + 48, H + 48);
+      ctx.restore();
+
+      // Apply Camera Punch-Zoom & Impact Shakes to stage
+      const cam = computeCamera(timeMs);
+      ctx.save();
+      ctx.translate(W / 2 + cam.tx, H / 2 + cam.ty);
+      ctx.scale(cam.scale, cam.scale);
+      ctx.translate(-W / 2, -H / 2);
+
+      if (timeMs < 7000) {
+        drawScene0(timeMs);
+      } else if (timeMs < 20000) {
+        drawScene1(timeMs);
+      } else if (timeMs < 27400) {
+        drawScene2(timeMs);
+      } else if (timeMs < 42200) {
+        drawScene3(timeMs);
+      } else if (timeMs < 50400) {
+        drawScene4(timeMs);
+      } else {
+        drawScene5(timeMs);
+      }
+
+      ctx.restore();
+
+      // 2. Burned-in Word-by-Word Highlighted Reels Captions (always unshaken & readable)
+      drawDynamicCaptions(timeMs);
+
+      // 3. Subtle Bottom Reel Progress Bar
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.fillRect(0, H - 10, W, 10);
+      ctx.fillStyle = '#38BDF8';
+      ctx.fillRect(0, H - 10, W * clamp(timeMs / 60000, 0, 1), 10);
+
+      // 4. Comic Flash Transitions at major scene switches
+      const flashPoints = [19850, 50300];
+      for (const fp of flashPoints) {
+        if (timeMs >= fp && timeMs <= fp + 320) {
+          const fpAlpha = 1 - (timeMs - fp) / 320;
+          ctx.fillStyle = `rgba(224, 242, 254, ${fpAlpha * 0.92})`;
+          ctx.fillRect(0, 0, W, H);
+        }
+      }
+    };
+  </script>
+</body>
+</html>

@@ -38,7 +38,12 @@ import {
 
 export const ProfileSettingsPage = () => {
   const { user, updateProfile, logout, isPatient } = useAuth();
-  const { showToast } = useNotification();
+  const {
+    showToast,
+    nextReminder,
+    notificationPermission: ctxPermission,
+    enableDeviceNotifications
+  } = useNotification();
   const { isInstalled, promptInstall } = usePwaInstall();
   const navigate = useNavigate();
 
@@ -53,9 +58,15 @@ export const ProfileSettingsPage = () => {
   const [saving, setSaving] = useState(false);
   const [switchingRole, setSwitchingRole] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const [notificationPermission, setNotificationPermission] = useState(getNotificationPermission());
+  const [notificationPermission, setNotificationPermission] = useState(
+    ctxPermission || getNotificationPermission()
+  );
   const [testingNotif, setTestingNotif] = useState(false);
   const [notifFeedback, setNotifFeedback] = useState(null);
+
+  useEffect(() => {
+    setNotificationPermission(ctxPermission || getNotificationPermission());
+  }, [ctxPermission]);
 
   const handleTestPwaNotification = async () => {
     setTestingNotif(true);
@@ -550,26 +561,41 @@ export const ProfileSettingsPage = () => {
         <div className="p-4 rounded-2xl bg-slate-50/70 border border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-xs text-slate-600">
             <p className="font-bold text-slate-800 flex items-center gap-1.5">
-              <span>Simulate Medication Alarm</span>
+              <span>Scheduled Dose Alarms & Test</span>
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              Sends an interactive PWA test notification with "Mark Taken" and "Snooze" actions
+              {nextReminder
+                ? `Next scheduled alarm: ${nextReminder.medicationId?.name || 'Medication'} at ${new Date(
+                    nextReminder.triggerAtMs || nextReminder.scheduledTime
+                  ).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+                : 'Triggers reminders automatically at scheduled times and sends test alarms with "Mark Taken" & "Snooze".'}
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={handleTestPwaNotification}
-            disabled={testingNotif}
-            className="px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-all flex items-center justify-center gap-2 shrink-0 active:scale-98 disabled:opacity-60"
-          >
-            {testingNotif ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Send className="w-3.5 h-3.5" />
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            {isNotificationSupported() && notificationPermission !== 'granted' && (
+              <button
+                type="button"
+                onClick={enableDeviceNotifications}
+                className="px-3.5 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-xs shadow-2xs transition-all"
+              >
+                Enable Reminders
+              </button>
             )}
-            <span>Send Test Notification</span>
-          </button>
+            <button
+              type="button"
+              onClick={handleTestPwaNotification}
+              disabled={testingNotif}
+              className="px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-all flex items-center justify-center gap-2 shrink-0 active:scale-98 disabled:opacity-60"
+            >
+              {testingNotif ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Send className="w-3.5 h-3.5" />
+              )}
+              <span>Send Test Notification</span>
+            </button>
+          </div>
         </div>
 
         {notifFeedback && (

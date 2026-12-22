@@ -30,6 +30,7 @@ import {
   sendNotification,
   markNotificationRead,
   markAllNotificationsRead,
+  syncScheduledDoseReminders,
   submitDataDeletionRequest
 } from '../services/firestoreService';
 import { doc, updateDoc } from 'firebase/firestore';
@@ -281,28 +282,52 @@ const executeApiCall = async (pathname, queryString, params, method, rawBody, cu
     }
 
     // ------------------------------------------
-    // 7. NOTIFICATIONS
+    // 7. NOTIFICATIONS & REMINDER SYNC
     // ------------------------------------------
-    else if (pathname === '/notifications' && method === 'GET') {
-      if (!currentUser) return { success: true, data: { notifications: [], unreadCount: 0 } };
-      const list = await getNotifications(currentUser._id || currentUser.uid);
-      const unreadCount = list.filter((n) => !n.isRead).length;
+    else if (pathname === '/notifications/sync-reminders' && method === 'POST') {
+      if (!currentUser) return { success: true, data: { dueReminders: [], upcomingDoses: [], missedEscalated: 0 } };
+      const syncRes = await syncScheduledDoseReminders(
+        currentUser._id || currentUser.uid,
+        currentUser.name || 'Patient'
+      );
+      if (syncRes.missedEscalated > 0) {
+        clearApiCache('GET_/doses');
+        clearApiCache('GET_/notifications');
+      }
+      result = { success: true, data: syncRes };
+    } else if (pathname === '/notifications' && method === 'GET') {
+      if (!currentUser) return { success: true, data: { notifications: [], unreadCount: 0, pagination: { page: 1, pages: 1, total: 0 } } };
+      const allList = await getNotifications(currentUser._id || currentUser.uid);
+      const unreadCount = allList.filter((n) => !n.isRead).length;
+      const unreadOnly = params.get('unreadOnly') === 'true';
+      const filtered = unreadOnly ? allList.filter((n) => !n.isRead) : allList;
+      const page = Math.max(1, parseInt(params.get('page') || '1', 10));
+      const limit = Math.max(1, parseInt(params.get('limit') || '50', 10));
+      const start = (page - 1) * limit;
+      const paginatedList = filtered.slice(start, start + limit);
+      const totalPages = Math.max(1, Math.ceil(filtered.length / limit));
+
       result = {
         success: true,
         data: {
-          notifications: list,
+          notifications: paginatedList,
           unreadCount,
-          ...list
+          pagination: {
+            page,
+            limit,
+            total: filtered.length,
+            pages: totalPages
+          }
         }
       };
-      Object.assign(result.data, list);
     } else if (pathname === '/notifications' && method === 'POST') {
       if (!currentUser) return { success: false, message: 'Unauthenticated' };
       const newNotif = await sendNotification({
-        recipientId: currentUser._id || currentUser.uid,
-        patientId: currentUser._id || currentUser.uid,
+        recipientId: rawBody.recipientId || currentUser._id || currentUser.uid,
+        patientId: rawBody.patientId || currentUser._id || currentUser.uid,
         type: rawBody.type || 'reminder',
-        channel: 'in_app',
+        channel: rawBody.channel || 'in_app',
+        customId: rawBody.customId || null,
         message: rawBody.message || 'PWA Test Reminder: Time to take Paracetamol 500mg'
       });
       clearApiCache('GET_/notifications');
@@ -429,5 +454,14 @@ export const apiClient = async (endpoint, options = {}) => {
   }
 
   // Non-GET requests (mutations) execute directly
-  return executeApiCall(pathname, queryString, params, method, rawBody, currentUser);
+  const mutRes = await executeApiCall(pathname, queryString, params, method, rawBody, currentUser);
+
+  if (
+    typeof window !== 'undefined' &&
+    (pathname.includes('/medications') || pathname.includes('/schedules') || pathname.includes('/doses/'))
+  ) {
+    window.dispatchEvent(new CustomEvent('caresync:schedule-changed'));
+  }
+
+  return mutRes;
 };

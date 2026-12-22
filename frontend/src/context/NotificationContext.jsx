@@ -1,6 +1,20 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { apiClient } from '../api/client';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { apiClient, clearApiCache } from '../api/client';
 import { useAuth } from './AuthContext';
+import {
+  getNotificationPermission,
+  requestNotificationPermission,
+  dispatchSystemNotification,
+  playReminderChime
+} from '../utils/pwaNotifications';
+import {
+  triggerScheduledDoseAlert,
+  armUpcomingDoseTimers,
+  clearAllScheduledTimers,
+  snoozeDoseReminder,
+  clearDoseSnooze,
+  pruneOldReminderKeys
+} from '../utils/scheduledReminderEngine';
 
 const NotificationContext = createContext(null);
 
@@ -9,19 +23,58 @@ export const NotificationProvider = ({ children }) => {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [toasts, setToasts] = useState([]);
+  const [nextReminder, setNextReminder] = useState(null);
+  const [notificationPermission, setNotificationPermission] = useState(getNotificationPermission());
+
+  const syncInFlightRef = useRef(false);
+  const pendingResyncRef = useRef(false);
+  const fetchNotificationsRef = useRef(null);
 
   const showToast = useCallback((message, type = 'info') => {
     const id = Date.now() + Math.random();
     setToasts((prev) => [...prev, { id, message, type }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4000);
+    }, 4500);
   }, []);
+
+  const enableDeviceNotifications = useCallback(async () => {
+    const perm = await requestNotificationPermission();
+    setNotificationPermission(perm);
+    if (perm === 'granted') {
+      showToast('Scheduled medication reminders enabled on this device!', 'success');
+    } else if (perm === 'denied') {
+      showToast('Notifications blocked. Enable them in browser site settings.', 'error');
+    }
+    return perm;
+  }, [showToast]);
+
+  const handleNotificationAction = useCallback(
+    async (action, doseId) => {
+      if (!doseId) return;
+      try {
+        if (action === 'taken') {
+          clearDoseSnooze(doseId);
+          await apiClient(`/doses/${doseId}/take`, { method: 'POST' });
+          clearApiCache('GET_/doses');
+          showToast('Dose marked as taken! Inventory updated.', 'success');
+        } else if (action === 'snooze') {
+          snoozeDoseReminder(doseId, 10);
+          showToast('Dose reminder snoozed for 10 minutes.', 'info');
+          window.dispatchEvent(new CustomEvent('caresync:schedule-changed'));
+        }
+      } catch (err) {
+        showToast('Could not complete dose action: ' + err.message, 'error');
+      }
+    },
+    [showToast]
+  );
 
   const fetchNotifications = useCallback(async () => {
     if (!isAuthenticated || !user) return;
+    const uid = user._id || user.uid;
     try {
-      const res = await apiClient('/notifications?limit=15');
+      const res = await apiClient('/notifications?limit=25');
       let list = [];
       let count = 0;
 
@@ -35,16 +88,183 @@ export const NotificationProvider = ({ children }) => {
 
       setNotifications(list);
       setUnreadCount(count);
-    } catch (err) {
+
+      // Deliver system PWA popups for fresh incoming alerts (e.g. Caregiver missed_dose / dose_taken / low_stock)
+      const poppedKey = `caresync_popped_notifs_${uid}`;
+      let poppedSet;
+      try {
+        poppedSet = new Set(JSON.parse(localStorage.getItem(poppedKey) || '[]'));
+      } catch {
+        poppedSet = new Set();
+      }
+
+      const tenMinsAgo = Date.now() - 10 * 60 * 1000;
+      let changed = false;
+
+      for (const n of list) {
+        const nid = n._id || n.id;
+        if (!nid || n.isRead || poppedSet.has(nid)) continue;
+        // Skip patient's own notif_due_ (handled directly by scheduledReminderEngine with doseId)
+        if (String(nid).startsWith('notif_due_')) {
+          poppedSet.add(nid);
+          changed = true;
+          continue;
+        }
+        const createdMs = n.createdAt ? new Date(n.createdAt).getTime() : 0;
+        if (createdMs >= tenMinsAgo) {
+          poppedSet.add(nid);
+          changed = true;
+          const headline =
+            n.type === 'missed_dose'
+              ? 'CareSync • Missed Dose Alert'
+              : n.type === 'low_stock'
+              ? 'CareSync • Low Stock Alert'
+              : n.type === 'dose_taken'
+              ? 'CareSync • Adherence Update'
+              : 'CareSync • Notification';
+          await dispatchSystemNotification({
+            title: headline,
+            body: n.message,
+            url: n.type === 'missed_dose' || n.type === 'dose_taken' ? '/caregiver-dashboard' : '/notifications',
+            tag: `notif_${nid}`,
+            actions: []
+          });
+        }
+      }
+
+      if (changed) {
+        try {
+          const trimmed = Array.from(poppedSet).slice(-100);
+          localStorage.setItem(poppedKey, JSON.stringify(trimmed));
+        } catch (_) {}
+      }
+    } catch (_) {
       // background silent resilience
     }
   }, [isAuthenticated, user]);
 
+  fetchNotificationsRef.current = fetchNotifications;
+
+  const syncScheduledReminders = useCallback(async () => {
+    if (!isAuthenticated || !user) return;
+    if (syncInFlightRef.current) {
+      pendingResyncRef.current = true;
+      return;
+    }
+    if (user.role !== 'patient') {
+      setNextReminder(null);
+      return;
+    }
+
+    syncInFlightRef.current = true;
+    try {
+      setNotificationPermission(getNotificationPermission());
+      const res = await apiClient('/notifications/sync-reminders', { method: 'POST' });
+      const { dueReminders = [], upcomingDoses = [], missedEscalated = 0 } = res.data || {};
+
+      let triggeredAny = false;
+      for (const dose of dueReminders) {
+        const fired = await triggerScheduledDoseAlert(dose, {
+          showToast,
+          onTriggered: () => {
+            triggeredAny = true;
+          }
+        });
+        if (fired) triggeredAny = true;
+      }
+
+      const nextUpcoming = armUpcomingDoseTimers([...upcomingDoses, ...dueReminders], {
+        showToast,
+        onTriggered: () => {
+          fetchNotificationsRef.current?.();
+          syncScheduledReminders();
+        }
+      });
+
+      setNextReminder(nextUpcoming);
+
+      if (triggeredAny || missedEscalated > 0) {
+        clearApiCache('GET_/notifications');
+        await fetchNotificationsRef.current?.();
+      }
+    } catch (_) {
+      // silent background resilience (e.g., offline or mock test user)
+    } finally {
+      syncInFlightRef.current = false;
+      if (pendingResyncRef.current) {
+        pendingResyncRef.current = false;
+        syncScheduledReminders();
+      }
+    }
+  }, [isAuthenticated, user, showToast]);
+
+  // Main polling + timer lifecycle
   useEffect(() => {
+    if (!isAuthenticated || !user) {
+      clearAllScheduledTimers();
+      setNextReminder(null);
+      return;
+    }
+
+    pruneOldReminderKeys();
     fetchNotifications();
-    const interval = setInterval(fetchNotifications, 20000); // Poll every 20s
-    return () => clearInterval(interval);
-  }, [fetchNotifications]);
+    syncScheduledReminders();
+
+    // Check URL query action if launched directly from OS notification action button
+    if (typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      const action = sp.get('notifAction');
+      const doseId = sp.get('doseId');
+      if (action && doseId) {
+        handleNotificationAction(action, doseId);
+        sp.delete('notifAction');
+        sp.delete('doseId');
+        const cleanSearch = sp.toString();
+        window.history.replaceState({}, '', `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}`);
+      }
+    }
+
+    const pollInterval = setInterval(() => {
+      fetchNotifications();
+      syncScheduledReminders();
+    }, 20000);
+
+    const handleScheduleChanged = () => {
+      syncScheduledReminders();
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        setNotificationPermission(getNotificationPermission());
+        fetchNotifications();
+        syncScheduledReminders();
+      }
+    };
+
+    const handleSwMessage = (event) => {
+      if (event.data?.type === 'NOTIFICATION_ACTION') {
+        handleNotificationAction(event.data.action, event.data.doseId);
+      } else if (event.data?.type === 'CHECK_DUE_REMINDERS') {
+        syncScheduledReminders();
+      }
+    };
+
+    window.addEventListener('caresync:schedule-changed', handleScheduleChanged);
+    document.addEventListener('visibilitychange', handleVisibility);
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    }
+
+    return () => {
+      clearInterval(pollInterval);
+      clearAllScheduledTimers();
+      window.removeEventListener('caresync:schedule-changed', handleScheduleChanged);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      }
+    };
+  }, [isAuthenticated, user, fetchNotifications, syncScheduledReminders, handleNotificationAction]);
 
   const markAsRead = async (id) => {
     try {
@@ -74,10 +294,15 @@ export const NotificationProvider = ({ children }) => {
       value={{
         notifications,
         unreadCount,
+        nextReminder,
+        notificationPermission,
+        enableDeviceNotifications,
+        syncScheduledReminders,
         fetchNotifications,
         markAsRead,
         markAllAsRead,
         showToast,
+        playReminderChime
       }}
     >
       {children}

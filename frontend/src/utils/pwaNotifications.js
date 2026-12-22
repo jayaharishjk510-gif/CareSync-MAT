@@ -41,6 +41,107 @@ export const requestNotificationPermission = async () => {
 };
 
 /**
+ * Plays a gentle dual-tone chime using Web Audio API when a reminder fires (fails silently if blocked).
+ */
+export const playReminderChime = () => {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    [587.33, 880].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + i * 0.16);
+      gain.gain.setValueAtTime(0.08, now + i * 0.16);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.16 + 0.35);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * 0.16);
+      osc.stop(now + i * 0.16 + 0.36);
+    });
+  } catch (_) {}
+};
+
+/**
+ * Shared low-level dispatcher for native PWA Service Worker and Window Notification API.
+ * Used by both test notifications and scheduled dose reminders.
+ */
+export const dispatchSystemNotification = async ({
+  title = 'CareSync • Dose Reminder',
+  body = 'You have a medication dose due now.',
+  url = '/today',
+  tag = 'caresync-dose-reminder',
+  doseId = null,
+  actions = [
+    { action: 'taken', title: 'Mark Taken' },
+    { action: 'snooze', title: 'Snooze 10m' }
+  ]
+} = {}) => {
+  if (!isNotificationSupported() || Notification.permission !== 'granted') {
+    return { dispatched: false, triggeredVia: 'none' };
+  }
+
+  const notificationOptions = {
+    body,
+    icon: '/logo-emblem.png',
+    badge: '/favicon.png',
+    tag,
+    renotify: true,
+    requireInteraction: true,
+    vibrate: [200, 100, 200],
+    data: {
+      url,
+      doseId,
+      timestamp: Date.now()
+    },
+    actions
+  };
+
+  let triggeredVia = 'window';
+
+  try {
+    let swShown = false;
+    if ('serviceWorker' in navigator) {
+      const swReadyPromise = navigator.serviceWorker.ready.catch(() => null);
+      const timeoutPromise = new Promise((resolve) => setTimeout(() => resolve(null), 1000));
+      const registration = await Promise.race([swReadyPromise, timeoutPromise]);
+
+      if (registration && typeof registration.showNotification === 'function') {
+        await registration.showNotification(title, notificationOptions);
+        triggeredVia = 'service-worker';
+        swShown = true;
+      }
+    }
+
+    if (!swShown && typeof Notification === 'function') {
+      const notif = new Notification(title, notificationOptions);
+      notif.onclick = () => {
+        window.focus();
+        if (url && window.location.pathname !== url) {
+          window.location.href = url;
+        }
+      };
+      triggeredVia = 'window';
+    }
+  } catch (err) {
+    console.warn('[PWA Notification] SW trigger fallback to window Notification:', err);
+    try {
+      if (typeof Notification === 'function') {
+        new Notification(title, notificationOptions);
+      }
+    } catch (winErr) {
+      console.error('[PWA Notification] Failed to display notification:', winErr);
+      return { dispatched: false, triggeredVia: 'error' };
+    }
+  }
+
+  return { dispatched: true, triggeredVia };
+};
+
+/**
  * Triggers a PWA push/system notification via Service Worker or Desktop Notification API,
  * and records the event in the in-app notification center.
  *
@@ -67,7 +168,6 @@ export const sendPwaTestNotification = async ({
     };
   }
 
-  // 1. Check or request permission
   let currentPermission = Notification.permission;
   if (currentPermission === 'default') {
     currentPermission = await requestNotificationPermission();
@@ -84,58 +184,8 @@ export const sendPwaTestNotification = async ({
     };
   }
 
-  // 2. Prepare standardized PWA notification payload
-  const notificationOptions = {
-    body,
-    icon: '/logo-emblem.png',
-    badge: '/favicon.png',
-    tag,
-    renotify: true,
-    vibrate: [200, 100, 200],
-    data: {
-      url,
-      timestamp: Date.now()
-    },
-    actions: [
-      { action: 'taken', title: 'Mark Taken' },
-      { action: 'snooze', title: 'Snooze 10m' }
-    ]
-  };
+  const { triggeredVia } = await dispatchSystemNotification({ title, body, url, tag });
 
-  let triggeredVia = 'window';
-
-  // 3. Dispatch through Service Worker registration (native PWA mobile & lock screen)
-  try {
-    let swShown = false;
-    if ('serviceWorker' in navigator) {
-      // Race navigator.serviceWorker.ready with a short timeout to prevent hanging if SW is inactive or blocked
-      const swReadyPromise = navigator.serviceWorker.ready.catch(() => null);
-      const timeoutPromise = new Promise((resolve) => setTimeout(() => resolve(null), 1000));
-      const registration = await Promise.race([swReadyPromise, timeoutPromise]);
-
-      if (registration && typeof registration.showNotification === 'function') {
-        await registration.showNotification(title, notificationOptions);
-        triggeredVia = 'service-worker';
-        swShown = true;
-      }
-    }
-
-    if (!swShown && typeof Notification === 'function') {
-      new Notification(title, notificationOptions);
-      triggeredVia = 'window';
-    }
-  } catch (err) {
-    console.warn('[PWA Notification] SW trigger fallback to window Notification:', err);
-    try {
-      if (typeof Notification === 'function') {
-        new Notification(title, notificationOptions);
-      }
-    } catch (winErr) {
-      console.error('[PWA Notification] Failed to display notification:', winErr);
-    }
-  }
-
-  // 4. Optionally record in the in-app notification center for persistent history
   if (syncWithApp) {
     try {
       await apiClient('/notifications', {
@@ -146,7 +196,6 @@ export const sendPwaTestNotification = async ({
         }
       });
     } catch (apiErr) {
-      // In-app sync is best-effort
       console.warn('[PWA Notification] Failed to sync with in-app history:', apiErr);
     }
   }

@@ -8,17 +8,25 @@ import {
   BarChart2,
   ChevronDown,
   ChevronRight,
-  Loader2
+  Loader2,
+  Bell,
+  BellRing
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { apiClient } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
 import { CaregiverPatientBar } from '../components/common/CaregiverPatientBar';
+import { isNotificationSupported } from '../utils/pwaNotifications';
 
 export const TodayDosesPage = () => {
   const { isPatient, isCaregiver } = useAuth();
-  const { showToast } = useNotification();
+  const {
+    showToast,
+    nextReminder,
+    notificationPermission,
+    enableDeviceNotifications
+  } = useNotification();
   const [data, setData] = useState({ doses: [], summary: {} });
   const [adherenceData, setAdherenceData] = useState({ summary: {}, chartData: [] });
   const [loading, setLoading] = useState(true);
@@ -43,6 +51,9 @@ export const TodayDosesPage = () => {
 
   useEffect(() => {
     fetchDoses();
+    const handleRefresh = () => fetchDoses();
+    window.addEventListener('caresync:schedule-changed', handleRefresh);
+    return () => window.removeEventListener('caresync:schedule-changed', handleRefresh);
   }, [selectedPatientId]);
 
   const handleTakeDose = async (doseId) => {
@@ -127,13 +138,37 @@ export const TodayDosesPage = () => {
         </p>
       </div>
 
-      {/* 2. Date Picker Pill (Sample Match) */}
-      <div>
+      {/* 2. Date Picker Pill & Scheduled Notification Status */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-white border border-slate-200 shadow-xs text-xs font-bold text-[#172554] hover:bg-slate-50 cursor-pointer transition-colors">
           <CalendarIcon className="w-4 h-4 text-[#2563EB]" />
           <span>{todayFormatted}</span>
           <ChevronDown className="w-3.5 h-3.5 text-slate-400 ml-1" />
         </div>
+
+        {isPatient && isNotificationSupported() && notificationPermission !== 'granted' && (
+          <button
+            type="button"
+            onClick={enableDeviceNotifications}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition-all active:scale-95"
+          >
+            <Bell className="w-3.5 h-3.5 text-amber-600" />
+            <span>Enable Dose Reminders</span>
+          </button>
+        )}
+
+        {isPatient && notificationPermission === 'granted' && nextReminder && (
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-emerald-50 text-emerald-800 border border-emerald-200/80 text-[11px] font-bold">
+            <BellRing className="w-3.5 h-3.5 text-emerald-600" />
+            <span>
+              Next reminder: {nextReminder.medicationId?.name || 'Dose'} at{' '}
+              {new Date(nextReminder.triggerAtMs || nextReminder.scheduledTime).toLocaleTimeString([], {
+                hour: 'numeric',
+                minute: '2-digit'
+              })}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* 3. Completion Progress Bar (Sample Match) */}

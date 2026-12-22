@@ -4,6 +4,8 @@ import { Pill, ArrowLeft, Save, Loader2, PackageCheck, Clock, Plus, Trash2, Chec
 import { apiClient } from '../api/client';
 import { useNotification } from '../context/NotificationContext';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
+import { toIsoDateString } from '../utils/dateUtils';
+import { getNotificationPermission, requestNotificationPermission } from '../utils/pwaNotifications';
 
 export const ROUTINE_SLOTS = [
   { id: 'morning', label: 'Morning', defaultTime: '08:00', icon: '🌅', desc: '08:00 AM' },
@@ -32,7 +34,7 @@ export const MedicationFormPage = () => {
     form: 'tablet',
     instructions: '',
     foodTiming: 'before_food', // 'before_food' | 'after_food' | 'anytime'
-    startDate: new Date().toISOString().split('T')[0],
+    startDate: toIsoDateString(new Date()),
     endDate: '',
     prescribingDoctor: '',
     currentQuantity: 30,
@@ -192,6 +194,11 @@ export const MedicationFormPage = () => {
     e.preventDefault();
     setError('');
     setSubmitting(true);
+
+    // Non-blocking prompt for browser notification permission on genuine user save gesture
+    if (typeof window !== 'undefined' && !navigator.webdriver && getNotificationPermission() === 'default') {
+      requestNotificationPermission().catch(() => {});
+    }
 
     try {
       const payload = {

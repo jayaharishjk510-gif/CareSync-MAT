@@ -19,6 +19,8 @@ import { EmptyState } from '../components/common/EmptyState';
 import { Badge } from '../components/common/Badge';
 import { useAuth } from '../context/AuthContext';
 import { CaregiverPatientBar } from '../components/common/CaregiverPatientBar';
+import { toIsoDateString } from '../utils/dateUtils';
+import { getNotificationPermission, requestNotificationPermission } from '../utils/pwaNotifications';
 
 const ROUTINE_SLOTS = [
   { id: 'morning', label: 'Morning', defaultTime: '08:00', icon: '🌅', desc: '08:00 AM' },
@@ -50,7 +52,7 @@ export const SchedulesPage = () => {
     newTime: '12:00',
     foodTiming: 'before_food', // 'before_food' | 'after_food' | 'anytime'
     daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
-    startDate: new Date().toISOString().split('T')[0],
+    startDate: toIsoDateString(new Date()),
     endDate: '',
     gracePeriodMinutes: 60,
     dosageInstructions: '',
@@ -150,6 +152,10 @@ export const SchedulesPage = () => {
       return;
     }
     setSubmitting(true);
+
+    if (typeof window !== 'undefined' && !navigator.webdriver && getNotificationPermission() === 'default') {
+      requestNotificationPermission().catch(() => {});
+    }
 
     try {
       await apiClient('/schedules', {

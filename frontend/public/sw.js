@@ -1,5 +1,6 @@
-const CACHE_NAME = 'caresync-v8';
-const API_CACHE_NAME = 'caresync-api-v8';
+const CACHE_NAME = 'caresync-v9';
+const API_CACHE_NAME = 'caresync-api-v9';
+let syncedScheduledDoses = [];
 
 const STATIC_ASSETS = [
   '/',
@@ -53,6 +54,9 @@ self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'CLEAR_CACHE') {
     caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k))));
   }
+  if (event.data && event.data.type === 'SYNC_SCHEDULES') {
+    syncedScheduledDoses = Array.isArray(event.data.payload?.doses) ? event.data.payload.doses : [];
+  }
   if (event.data && (event.data.type === 'TEST_NOTIFICATION' || event.data.type === 'SHOW_NOTIFICATION')) {
     const payload = event.data.payload || {};
     const title = payload.title || 'CareSync • Dose Reminder';
@@ -62,9 +66,11 @@ self.addEventListener('message', (event) => {
       badge: '/favicon.png',
       tag: payload.tag || 'caresync-pwa-test',
       renotify: true,
+      requireInteraction: true,
       vibrate: [200, 100, 200],
       data: {
         url: payload.url || '/today',
+        doseId: payload.doseId || null,
         timestamp: Date.now()
       },
       actions: [
@@ -221,21 +227,53 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl = event.notification.data?.url || '/today';
+  const doseId = event.notification.data?.doseId || null;
   const action = event.action;
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
       for (const client of windowClients) {
-        if (client.url.includes(targetUrl) && 'focus' in client) {
+        if ('focus' in client) {
           if (action) {
-            client.postMessage({ type: 'NOTIFICATION_ACTION', action, targetUrl });
+            client.postMessage({ type: 'NOTIFICATION_ACTION', action, doseId, targetUrl });
+          } else if (client.url && !client.url.includes(targetUrl)) {
+            client.navigate?.(targetUrl);
           }
           return client.focus();
         }
       }
       if (clients.openWindow) {
-        return clients.openWindow(targetUrl);
+        const query = action && doseId ? `?notifAction=${encodeURIComponent(action)}&doseId=${encodeURIComponent(doseId)}` : '';
+        return clients.openWindow(`${targetUrl}${query}`);
       }
     })
   );
+});
+
+// Periodic background sync support (when browser permits installed PWAs)
+self.addEventListener('periodicsync', (event) => {
+  if (event.tag === 'caresync-dose-check') {
+    event.waitUntil(
+      clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+        if (windowClients.length > 0) {
+          windowClients.forEach((client) => client.postMessage({ type: 'CHECK_DUE_REMINDERS' }));
+        } else if (syncedScheduledDoses.length > 0) {
+          const due = syncedScheduledDoses.find((d) => {
+            const ts = d.scheduledTime ? new Date(d.scheduledTime).getTime() : 0;
+            return ts > 0 && Date.now() >= ts && Date.now() - ts <= 60 * 60 * 1000;
+          });
+          if (due) {
+            return self.registration.showNotification(due.title || 'CareSync • Dose Reminder', {
+              body: due.body,
+              icon: '/logo-emblem.png',
+              badge: '/favicon.png',
+              tag: due.tag || 'caresync-dose-reminder',
+              renotify: true,
+              data: { url: '/today', doseId: due.doseId || null }
+            });
+          }
+        }
+      })
+    );
+  }
 });
